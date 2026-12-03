@@ -1,13 +1,13 @@
 import {
   SITES, VALLEYS, WEBCAMS, MODELS, VIEWS3D,
   webcamImage, webcamPlayer, meteobluePage, scoreValleys,
-} from './config.js?v=57';
+} from './config.js?v=58';
 import {
   fetchForecast, computeAll, morningWindow, eveningWindow, bestInWindow, scoreClass, nowIndex,
   siteWeather, cloudSection, layerSeries, staleCache, MORNING, EVENING,
-} from './forecast.js?v=57';
-import { icon } from './icons.js?v=57';
-import { scene } from './scene.js?v=57';
+} from './forecast.js?v=58';
+import { icon } from './icons.js?v=58';
+import { scene } from './scene.js?v=58';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -434,6 +434,7 @@ function view3dCard(s) {
     ${cardHead('mountain', 'Mer de nuages en 3D')}
     <p>${v.name} en relief (LiDAR IGN), avec la couche nuageuse placée à la hauteur prévue au-dessus de
       ${v.points.length} villages. À faire tourner et zoomer.</p>
+    <p class="v3d-src">Relief et orthophoto © IGN · prévisions Open-Meteo</p>
     <button class="pill-btn tap" data-action="open-3d">Voir en 3D ${icon('chevron')}</button>
   </div>`;
 }
@@ -475,7 +476,7 @@ async function open3d() {
   requestAnimationFrame(() => host.classList.add('on'));
   document.body.classList.add('show-3d');
   try {
-    const { Valley3D } = await import('./view3d.js?v=57');
+    const { Valley3D } = await import('./view3d.js?v=58');
     if (!document.body.classList.contains('show-3d')) return; // refermée pendant le chargement
     view3d = new Valley3D(host, {
       ...view3dOptions(s),

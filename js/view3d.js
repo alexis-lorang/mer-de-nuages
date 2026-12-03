@@ -2,7 +2,7 @@
 // et mer de nuages placée à la hauteur prévue au-dessus de plusieurs villages, interpolée entre eux.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { toL93 } from './l93.js?v=57';
+import { toL93 } from './l93.js?v=58';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -174,7 +174,7 @@ export class Valley3D {
           <output class="v3d-alt-out"></output>
         </div>
       </div>
-      <p class="v3d-credit">Relief et orthophoto © IGN · prévisions Open-Meteo</p>`;
+`;
 
     this.host.addEventListener('click', (e) => {
       const b = e.target.closest('[data-v3d], [data-v3dday]');
