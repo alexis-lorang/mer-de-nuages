@@ -1,7 +1,7 @@
-# Cloud Chaser · mers de nuages des Vosges du Nord
+# Cloud Chaser · mers de nuages des Vosges
 
 Application web statique (HTML/JS, sans build) qui prévoit les mers de nuages sur 5 jours pour :
-Donon, Rocher de Mutzig, Rocher de Dabo, Col du Valsberg, Château du Haut-Barr et Château de Lutzelbourg.
+Donon, Rocher de Mutzig, Rocher de Dabo, Col du Valsberg, Château du Haut-Barr, Château de Lutzelbourg et Hohneck.
 
 ## Lancer
 
@@ -33,6 +33,14 @@ pour l’ouvrir en plein écran comme une app.
   vent, accord des modèles) ; le lieu et le lien vers meteoblue.
   Retour par le bouton « Lieux » flottant en bas, ou en glissant depuis le bord gauche (app installée).
   Rien d’interactif dans le haut de l’écran : en mode application, iOS floute la zone sous la barre d’état.
+- **Vue 3D** (carte « Mer de nuages en 3D » sur chaque lieu) : relief LiDAR HD IGN et orthophoto, à faire tourner
+  (un doigt), zoomer et déplacer (deux doigts). La couche nuageuse est placée à la hauteur prévue au-dessus de
+  plusieurs villages (calcul de l'indice), puis interpolée entre eux. Quatre zones (lieux ; villages) :
+  **Bruche** (Donon, Rocher de Mutzig ; Grandfontaine, Rothau, Schirmeck, Wisches, Lutzelhouse, Urmatt),
+  **Dabo, Geissfels et Valsberg** (Rocher de Dabo, Col du Valsberg, Geissfels repéré ; Dabo, Reinhardsmunster, Obersteigen),
+  **Haut-Barr et Lutzelbourg** (Château du Haut-Barr, Château de Lutzelbourg ; Lutzelbourg, Saverne, Haegen, Otterswiller),
+  **Hohneck** (Munster, Metzeral, Mittlach, Wildenstein, La Bresse, Gérardmer, Xonrupt-Longemer). Choix du jour et de l'heure (repères et boutons
+  lever / coucher, éclairage selon la position du soleil) ; mode « Manuel » pour simuler une couche à une altitude donnée.
 - **Réglages** (bouton à droite du grand titre) : modèle météo, apparence (automatique, clair ou sombre, mémorisée),
   dernière image de jour pour les webcams, actualisation.
 - Chaque page a sa propre adresse (`#/lieu/donon/1` = Donon, demain), partageable.
@@ -68,9 +76,13 @@ Les seuils et pondérations sont dans `js/forecast.js` (`scoreHour`). C’est un
 
 - `js/config.js` : sites, vallées de référence (calcul de l’indice), vallée(s) du graphique des nuages (`chart` :
   une seule = fixe, plusieurs = au choix dans la carte ; Dabo → Sarrebourg, Valsberg → Wasselonne,
-  Donon → Grandfontaine ou Schirmeck, Mutzig → Lutzelhouse ou Schirmeck, Lutzelbourg → Lutzelbourg), webcams
+  Donon → Grandfontaine ou Schirmeck, Mutzig → Lutzelhouse ou Schirmeck, Lutzelbourg → Lutzelbourg,
+  Hohneck → Munster, La Bresse ou Gérardmer), webcams
 - `js/forecast.js` : récupération Open-Meteo (cache 30 min) et calcul de l’indice
 - `js/app.js` : interface (accueil, page lieu, navigation, réglages)
+- `js/view3d.js` : vue 3D (Three.js chargé depuis jsDelivr, voir l'importmap de `index.html`) ; `js/l93.js` : projection Lambert 93
+- `tools/build-terrain.mjs` : prépare le relief d'une vallée dans `data/<zone>/` (`node tools/build-terrain.mjs bruche`,
+  ImageMagick requis). Emprise, pas de grille et taille de l'image dans `AREAS` ; vallées 3D et villages dans `VIEWS3D` (`js/config.js`)
 - `js/scene.js` : illustration animée (montagne, mer de nuages, ciel)
 - `js/icons.js` : icônes SVG
 - `icon.svg` : source de l’icône ; `apple-touch-icon.png` (180 px, écran d’accueil iOS) et `icon-192.png` en sont rendus avec QuickLook (`qlmanage -t -s 1024 icon.svg`, puis `magick … -resize`). Pas de manifeste : iOS y choisissait une icône qu’il n’affichait pas.

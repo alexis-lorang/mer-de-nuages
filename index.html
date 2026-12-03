@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Cloud Chaser</title>
-  <meta name="description" content="Prévision des mers de nuages dans les Vosges du Nord">
+  <meta name="description" content="Prévision des mers de nuages dans les Vosges">
   <meta name="theme-color" content="#1c1a31">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -25,10 +25,16 @@
       document.querySelector('meta[name="theme-color"]').setAttribute('content', light ? '#fdeee2' : '#1c1a31');
     })();
   </script>
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+    } }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=52">
+  <link rel="stylesheet" href="css/style.css?v=57">
 </head>
 <body>
   <script>
@@ -49,7 +55,7 @@
       <div class="large-title with-action">
         <div>
           <h1>Mers de nuages</h1>
-          <p class="subtitle" id="updated">Vosges du Nord</p>
+          <p class="subtitle" id="updated">Vosges</p>
         </div>
         <button class="icon-btn" data-action="settings" aria-label="Réglages"></button>
       </div>
@@ -84,6 +90,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="js/app.js?v=52"></script>
+  <script type="module" src="js/app.js?v=57"></script>
 </body>
 </html>

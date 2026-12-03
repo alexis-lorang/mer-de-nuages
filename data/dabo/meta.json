@@ -1,0 +1,22 @@
+{
+  "id": "dabo",
+  "name": "Dabo, Geissfels et Valsberg",
+  "crs": "EPSG:2154",
+  "bbox": {
+    "minX": 1009335,
+    "maxX": 1020090,
+    "minY": 6844005,
+    "maxY": 6852675
+  },
+  "nx": 718,
+  "ny": 579,
+  "res": 15,
+  "min": 226,
+  "max": 811.8,
+  "ortho": {
+    "width": 3072,
+    "height": 2476
+  },
+  "credits": "Relief et orthophotographie © IGN – LiDAR HD, BD ORTHO®",
+  "built": "2026-12-03"
+}

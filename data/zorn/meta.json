@@ -1,0 +1,22 @@
+{
+  "id": "zorn",
+  "name": "Haut-Barr et Lutzelbourg",
+  "crs": "EPSG:2154",
+  "bbox": {
+    "minX": 1010415,
+    "maxX": 1023300,
+    "minY": 6852510,
+    "maxY": 6860325
+  },
+  "nx": 860,
+  "ny": 522,
+  "res": 15,
+  "min": 173.1,
+  "max": 541.1,
+  "ortho": {
+    "width": 3072,
+    "height": 1863
+  },
+  "credits": "Relief et orthophotographie © IGN – LiDAR HD, BD ORTHO®",
+  "built": "2026-12-03"
+}

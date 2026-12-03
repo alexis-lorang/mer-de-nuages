@@ -1,5 +1,5 @@
 // Récupération Open-Meteo + calcul de l'indice "mer de nuages".
-import { SITES, VALLEYS, MODELS, scoreValleys } from './config.js?v=52';
+import { SITES, VALLEYS, MODELS, scoreValleys } from './config.js?v=57';
 
 const LEVELS = [1000, 975, 950, 925, 900, 850, 800, 700];
 const WIND_LEVELS = [950, 925, 900, 850];
@@ -10,7 +10,7 @@ const SURFACE = ['cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high', 'visi
 const WEATHER = ['weather_code', 'precipitation', 'cloud_cover', 'wind_gusts_10m', 'wind_direction_10m'];
 const DAILY = ['sunrise', 'sunset', 'weather_code', 'temperature_2m_max', 'temperature_2m_min', 'precipitation_sum', 'wind_speed_10m_max', 'wind_gusts_10m_max'];
 const ALL_MODELS = MODELS.consensus.ids;
-const CACHE_KEY = 'mdn-forecast-v7';
+const CACHE_KEY = 'mdn-forecast-v11';
 const CACHE_TTL = 30 * 60 * 1000;
 
 function hourlyVars() {
@@ -61,7 +61,7 @@ export async function fetchForecast({ force = false } = {}) {
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(data));
     // Anciennes versions du cache : inutiles une fois la nouvelle enregistrée (place limitée).
-    for (const k of ['mdn-forecast-v2', 'mdn-forecast-v3', 'mdn-forecast-v4', 'mdn-forecast-v5', 'mdn-forecast-v6']) localStorage.removeItem(k);
+    for (const k of ['mdn-forecast-v2', 'mdn-forecast-v3', 'mdn-forecast-v4', 'mdn-forecast-v5', 'mdn-forecast-v6', 'mdn-forecast-v7', 'mdn-forecast-v8', 'mdn-forecast-v9', 'mdn-forecast-v10']) localStorage.removeItem(k);
   } catch { /* quota */ }
   return data;
 }
@@ -101,7 +101,7 @@ async function fetchModel(locs, model, attempt = 1) {
 // Dernières prévisions connues, quel que soit leur âge (affichées en attendant les nouvelles).
 export function staleCache() {
   // Un cache plus ancien peut ne pas contenir un lieu ajouté depuis : ce lieu s'affichera sans données.
-  for (const key of [CACHE_KEY, 'mdn-forecast-v6']) {
+  for (const key of [CACHE_KEY, 'mdn-forecast-v10']) {
     try {
       const c = JSON.parse(localStorage.getItem(key));
       if (c?.raw) return c;
@@ -406,6 +406,25 @@ export function nowIndex(result) {
     if (Math.abs(new Date(t).getTime() - now) < Math.abs(new Date(result.times[best]).getTime() - now)) best = i;
   });
   return best;
+}
+
+// Couche basse heure par heure au-dessus d'un village (vue 3D) : sommet et couverture, comme pour l'indice
+// mais sans limite de sommet. En consensus : moyenne des modèles (sommet : modèles qui voient une couche).
+export const LAYER_MIN_CC = 25;
+export function layerSeries(data, key, modelKey) {
+  const loc = data.raw[key];
+  if (!loc) return null;
+  const per = MODELS[modelKey].ids.map((m) => buildProfiles(loc, m));
+  return loc.hourly.time.map((time, i) => {
+    let cc = 0, n = 0, top = 0, nt = 0;
+    for (const prof of per) {
+      if (!prof[i]) continue;
+      const r = valleyLayer(prof[i], 5000);
+      cc += r.seaCC; n++;
+      if (r.top != null && r.seaCC >= LAYER_MIN_CC) { top += r.top; nt++; }
+    }
+    return { time, ground: loc.elevation ?? null, seaCC: n ? Math.round(cc / n) : null, top: nt ? Math.round(top / nt) : null };
+  });
 }
 
 // Couverture nuageuse par altitude, heure par heure, au-dessus d'un point (lieu ou vallée).

@@ -864,3 +864,74 @@ body:not(.show-detail) #detail * { animation-play-state: paused; }
     transition-duration: .01ms !important;
   }
 }
+
+/* ---------- Vue 3D de la vallée ---------- */
+.v3d-card p { margin: 0 0 var(--sp-3); color: var(--text-2); font-size: 15px; line-height: 1.4; }
+.v3d {
+  position: fixed; inset: 0; z-index: 50; height: var(--app-h, 100dvh);
+  background: #1c1a31; color: #fff; overflow: hidden;
+  opacity: 0; visibility: hidden; transform: scale(1.03);
+  transition: opacity .3s ease, transform .35s var(--spring), visibility 0s .35s;
+}
+.v3d.on { opacity: 1; visibility: visible; transform: none; transition: opacity .3s ease, transform .35s var(--spring); }
+body.show-3d { overflow: hidden; }
+.v3d-sky { position: absolute; inset: 0; background: linear-gradient(180deg, #4d84d9, #c2d6f2); transition: background .4s ease; }
+.v3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.v3d-loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; padding: 24px; font-size: 15px; }
+.v3d-loading .spinner { width: 28px; height: 28px; color: #fff; }
+.v3d-head {
+  position: absolute; left: 0; right: 0; top: 0; pointer-events: none;
+  padding: calc(env(safe-area-inset-top) + 12px) 20px 28px;
+  background: linear-gradient(180deg, rgba(20, 18, 40, .45), transparent);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .45);
+}
+.v3d-head h2 { margin: 0; font-family: Fraunces, serif; font-size: 24px; font-weight: 600; }
+.v3d-head p { margin: 2px 0 0; font-size: 14px; opacity: .92; font-variant-numeric: tabular-nums; }
+.v3d-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.v3d-label {
+  position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center;
+  margin-top: -40px; translate: -50% 0; white-space: nowrap; font-size: 12px; line-height: 1.2;
+  padding: 3px 8px 4px; border-radius: 10px; background: rgba(28, 26, 49, .62);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); will-change: transform;
+}
+.v3d-label::after { content: ''; position: absolute; left: 50%; bottom: -12px; width: 1px; height: 12px; background: rgba(255, 255, 255, .7); }
+.v3d-label b { font-weight: 600; }
+.v3d-label span { opacity: .85; font-variant-numeric: tabular-nums; }
+.v3d-label.under span { color: #ffd9c9; }
+.v3d-label.site { background: rgba(240, 142, 126, .82); color: #2a1f33; }
+.v3d-label.site::after { background: rgba(240, 142, 126, .9); }
+.v3d-panel {
+  position: absolute; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px);
+  max-width: 560px; margin: 0 auto; padding: 10px 12px 12px; border-radius: 26px;
+  display: grid; gap: 10px; background: rgba(28, 26, 49, .5); border-color: rgba(255, 255, 255, .2); color: #fff;
+}
+.v3d-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.v3d-back, .v3d-jump {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .14); color: #fff;
+}
+.v3d-back .ic, .v3d-jump .ic { width: 20px; height: 20px; }
+.v3d-back:active, .v3d-jump:active { transform: scale(.92); }
+.v3d-days { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.v3d-days::-webkit-scrollbar { display: none; }
+.v3d-days button, .v3d-switch button {
+  flex: 1 0 auto; min-height: 36px; padding: 0 12px; border-radius: 18px; color: #fff; font-size: 14px; font-weight: 600;
+  transition: background .2s ease, color .2s ease;
+}
+.v3d-days button[aria-selected="true"], .v3d-switch button[aria-selected="true"] { background: #fff; color: #3b3557; }
+.v3d-slider { position: relative; flex: 1; min-width: 0; }
+.v3d-slider .v3d-ticks { position: absolute; left: 11px; right: 11px; top: 0; bottom: 0; pointer-events: none; }
+.v3d-ticks i { position: absolute; top: 50%; width: 3px; height: 14px; margin: -7px 0 0 -1.5px; border-radius: 2px; }
+.v3d-ticks i.rise { background: var(--rise, #f5a58e); }
+.v3d-ticks i.set { background: var(--set, #b9addb); }
+.v3d input[type="range"] { width: 100%; height: 40px; margin: 0; accent-color: #fff; background: transparent; position: relative; z-index: 1; }
+.v3d-switch { display: flex; padding: 2px; border-radius: 20px; background: rgba(255, 255, 255, .12); flex: none; }
+.v3d-switch button { min-height: 34px; }
+.v3d-mode .v3d-alt { flex: 1; min-width: 0; }
+.v3d-mode .v3d-alt:disabled { opacity: .35; }
+.v3d-alt-out { flex: none; min-width: 52px; text-align: right; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.v3d-credit {
+  position: absolute; right: 10px; bottom: 2px; margin: 0; font-size: 10px; opacity: .6; pointer-events: none;
+  bottom: calc(env(safe-area-inset-bottom) + 0px);
+}
+@media (min-width: 900px) { .v3d-panel { left: auto; right: 20px; bottom: 20px; width: 440px; } }

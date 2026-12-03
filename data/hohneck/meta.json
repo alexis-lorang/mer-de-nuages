@@ -1,0 +1,22 @@
+{
+  "id": "hohneck",
+  "name": "Hohneck",
+  "crs": "EPSG:2154",
+  "bbox": {
+    "minX": 987175,
+    "maxX": 1009950,
+    "minY": 6769750,
+    "maxY": 6786450
+  },
+  "nx": 912,
+  "ny": 669,
+  "res": 25,
+  "min": 348.8,
+  "max": 1362,
+  "ortho": {
+    "width": 3584,
+    "height": 2628
+  },
+  "credits": "Relief et orthophotographie © IGN – LiDAR HD, BD ORTHO®",
+  "built": "2026-12-03"
+}

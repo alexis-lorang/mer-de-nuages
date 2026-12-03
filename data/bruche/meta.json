@@ -1,0 +1,22 @@
+{
+  "id": "bruche",
+  "name": "Vallée de la Bruche",
+  "crs": "EPSG:2154",
+  "bbox": {
+    "minX": 1003775,
+    "maxX": 1023050,
+    "minY": 6823450,
+    "maxY": 6839450
+  },
+  "nx": 772,
+  "ny": 641,
+  "res": 25,
+  "min": 214.3,
+  "max": 1033.8,
+  "ortho": {
+    "width": 3072,
+    "height": 2550
+  },
+  "credits": "Relief et orthophotographie © IGN – LiDAR HD, BD ORTHO®",
+  "built": "2026-12-03"
+}

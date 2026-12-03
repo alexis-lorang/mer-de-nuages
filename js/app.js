@@ -1,13 +1,13 @@
 import {
-  SITES, VALLEYS, WEBCAMS, MODELS,
+  SITES, VALLEYS, WEBCAMS, MODELS, VIEWS3D,
   webcamImage, webcamPlayer, meteobluePage, scoreValleys,
-} from './config.js?v=52';
+} from './config.js?v=57';
 import {
   fetchForecast, computeAll, morningWindow, eveningWindow, bestInWindow, scoreClass, nowIndex,
-  siteWeather, cloudSection, staleCache, MORNING, EVENING,
-} from './forecast.js?v=52';
-import { icon } from './icons.js?v=52';
-import { scene } from './scene.js?v=52';
+  siteWeather, cloudSection, layerSeries, staleCache, MORNING, EVENING,
+} from './forecast.js?v=57';
+import { icon } from './icons.js?v=57';
+import { scene } from './scene.js?v=57';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -404,6 +404,7 @@ function renderDay(enter = false) {
   $('#d-day').innerHTML = `
     <div class="moments">${momentCard('rise', rise)}${momentCard('set', set)}</div>
     ${best ? sceneCard(s, d, state.sceneKind ?? bestKind) : ''}
+    ${view3dCard(s)}
     ${cloudCard(s, d)}
     <section class="section">
       <div class="section-head"><h2>Webcams proches</h2></div>
@@ -422,6 +423,86 @@ function renderDay(enter = false) {
     replay([...$('#d-day').children], 'swap');
     countUp($('#d-day'));
   }
+}
+
+// ---------- Vue 3D de la vallée ----------
+
+function view3dCard(s) {
+  const v = VIEWS3D[s.view3d];
+  if (!v) return '';
+  return `<div class="card v3d-card">
+    ${cardHead('mountain', 'Mer de nuages en 3D')}
+    <p>${v.name} en relief (LiDAR IGN), avec la couche nuageuse placée à la hauteur prévue au-dessus de
+      ${v.points.length} villages. À faire tourner et zoomer.</p>
+    <button class="pill-btn tap" data-action="open-3d">Voir en 3D ${icon('chevron')}</button>
+  </div>`;
+}
+
+// Options passées à la vue : villages avec leurs prévisions, sommets, jours et heures.
+function view3dOptions(s) {
+  const v = VIEWS3D[s.view3d];
+  const r = state.result;
+  const pts = v.points.map((k) => ({
+    kind: 'village', key: k, name: valleyTown(k).split(' / ')[0], lat: VALLEYS[k].lat, lon: VALLEYS[k].lon,
+    series: (state.sections[`3d:${k}`] ??= layerSeries(state.data, k, state.model)),
+  }));
+  const sites = [
+    ...v.sites.map(siteById).map((x) => ({ kind: 'site', key: x.id, name: x.name, lat: x.lat, lon: x.lon, alt: x.alt })),
+    ...(v.landmarks ?? []).map((x) => ({ kind: 'site', key: x.name, ...x })),
+  ];
+  const days = detailDays().map((d) => ({ d, label: dayShort(d), long: dayLabel(d) }));
+  // Heure de départ : le meilleur moment du jour pour ce lieu, sinon le lever.
+  const best = dayBest(s.id, state.day);
+  const sr = new Date(r.sunrise[state.day]);
+  const hourIdx = best?.i ?? r.times.findIndex((t) => new Date(t).getHours() === sr.getHours() + 1 && t.startsWith(r.sunrise[state.day].slice(0, 10)));
+  return { view: v, points: [...pts, ...sites], times: r.times, sunrise: r.sunrise, sunset: r.sunset, days, day: state.day, hourIdx };
+}
+
+let view3d = null;
+async function open3d() {
+  const s = siteById(state.site);
+  if (!VIEWS3D[s.view3d] || !state.result) return;
+  if (view3d) { view3d.update(view3dOptions(s)); return; }
+  let host = $('#view3d');
+  if (!host) {
+    host = document.createElement('section');
+    host.id = 'view3d';
+    host.className = 'v3d';
+    host.setAttribute('aria-label', 'Vue 3D');
+    document.body.append(host);
+  }
+  host.innerHTML = `<div class="v3d-loading">${spinner()}<p>Chargement de la vue 3D…</p></div>`;
+  requestAnimationFrame(() => host.classList.add('on'));
+  document.body.classList.add('show-3d');
+  try {
+    const { Valley3D } = await import('./view3d.js?v=57');
+    if (!document.body.classList.contains('show-3d')) return; // refermée pendant le chargement
+    view3d = new Valley3D(host, {
+      ...view3dOptions(s),
+      icons: { back: icon('back'), rise: icon('sunrise'), set: icon('sunset') },
+      onClose: close3dNav,
+    });
+  } catch (e) {
+    console.error(e);
+    host.innerHTML = `<div class="v3d-loading"><p>Vue 3D indisponible : ${e.message}</p><button class="pill-btn tap" data-action="close-3d">Retour</button></div>`;
+  }
+}
+
+function close3d() {
+  view3d?.dispose();
+  view3d = null;
+  document.body.classList.remove('show-3d');
+  const host = $('#view3d');
+  if (host) { host.classList.remove('on'); setTimeout(() => { if (!view3d) host.innerHTML = ''; }, 350); }
+}
+
+function open3dNav() {
+  history.pushState({ pushed: true, v3d: true }, '', `#/lieu/${state.site}/${state.day}/3d`);
+  route();
+}
+function close3dNav() {
+  if (history.state?.v3d) history.back();
+  else { history.replaceState(history.state, '', `#/lieu/${state.site}/${state.day}`); route(); }
 }
 
 // Illustration de la mer de nuages par rapport au sommet, au lever ou au coucher.
@@ -942,8 +1023,8 @@ function countUp(root) {
 // ---------- Navigation ----------
 
 function parseHash() {
-  const m = location.hash.match(/^#\/lieu\/([\w-]+)(?:\/(\d+))?/);
-  if (m && siteById(m[1])) return { site: m[1], day: m[2] != null ? Number(m[2]) : null };
+  const m = location.hash.match(/^#\/lieu\/([\w-]+)(?:\/(\d+))?(\/3d)?/);
+  if (m && siteById(m[1])) return { site: m[1], day: m[2] != null ? Number(m[2]) : null, v3d: !!m[3] };
   return null;
 }
 
@@ -974,8 +1055,10 @@ function route() {
     document.body.classList.add('show-detail');
     detail.inert = false;
     home.inert = true;
-    $('h1', detail)?.focus({ preventScroll: true });
+    if (r.v3d) open3d(); else close3d();
+    if (!r.v3d) $('h1', detail)?.focus({ preventScroll: true });
   } else {
+    close3d();
     onDetail = false;
     document.body.classList.remove('show-detail');
     detail.inert = true;
@@ -1012,6 +1095,8 @@ document.addEventListener('click', (e) => {
   if (t.dataset.day && t.closest('.segmented')) return selectDay(Number(t.dataset.day));
   switch (t.dataset.action) {
     case 'back': return goBack();
+    case 'open-3d': return open3dNav();
+    case 'close-3d': return close3dNav();
     case 'settings': return openSettings();
     case 'help-days': return openSheet('Lire les cases', `<p class="help-body">${DAYS_NOTE}</p>`);
     case 'close-sheet': return closeSheet();
@@ -1269,6 +1354,7 @@ async function load(force = false) {
       compute();
       renderHome(true);
       if (onDetail) renderDetail(true);
+      if (parseHash()?.v3d) open3d();
     }
   }
   setStatus(state.result ? 'Actualisation…' : 'Chargement des prévisions…', true);
@@ -1279,16 +1365,17 @@ async function load(force = false) {
   try {
     const shownAt = state.result ? state.data?.at : null;
     state.data = await fetchForecast({ force });
-    setStatus(`Vosges du Nord · prévisions de ${hour(state.data.at)}${state.data.stale ? ' (service indisponible, anciennes données)' : ''}`);
+    setStatus(`Vosges · prévisions de ${hour(state.data.at)}${state.data.stale ? ' (service indisponible, anciennes données)' : ''}`);
     if (state.data.at === shownAt) return; // ces prévisions sont déjà à l'écran
     const first = !state.result;
     compute();
     renderHome(first || force);
     if (onDetail) renderDetail(first || force);
+    if (view3d || parseHash()?.v3d) open3d();
   } catch (e) {
     console.error(e);
     state.error = e.message;
-    setStatus(state.data ? `Vosges du Nord · prévisions de ${hour(state.data.at)}` : 'Prévisions indisponibles');
+    setStatus(state.data ? `Vosges · prévisions de ${hour(state.data.at)}` : 'Prévisions indisponibles');
     if (!state.result) { renderHome(); if (onDetail) renderDetail(); }
   } finally {
     state.loading = false;
