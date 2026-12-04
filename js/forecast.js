@@ -1,5 +1,5 @@
 // Récupération Open-Meteo + calcul de l'indice "mer de nuages".
-import { SITES, VALLEYS, MODELS, scoreValleys } from './config.js?v=60';
+import { SITES, VALLEYS, MODELS, scoreValleys } from './config.js?v=61';
 
 const LEVELS = [1000, 975, 950, 925, 900, 850, 800, 700];
 const WIND_LEVELS = [950, 925, 900, 850];
@@ -191,47 +191,62 @@ export function fogEstimate(t2m, td2m, wind10m, levels, ground) {
 const NATIVE_LOW = 20, NATIVE_VIS = 5000, HUMID_CAP = 30;
 const noNativeLow = (low, vis) => (low ?? 0) < NATIVE_LOW && (vis == null || vis > NATIVE_VIS);
 
-// Épaisseur au-dessus du fond de vallée où la couche doit commencer : sans nuages au ras du sol,
-// pas de mer de nuages (une couche suspendue plus haut ne remplit pas la vallée).
-const FLOOR_DEPTH = 350;
+// Calage sur les webcams (Hohneck, Champ du Feu, Grand Brézouard ; voir tools/webcam-perspective.py et le README) :
+// 128 images de mer de nuages dont le dessus a été mesuré, ~4 500 matins sans mer (dégagés ou sommet dans le brouillard).
+//
+// Dessus de la mer : les couvertures par niveau (925, 900, 850 hPa : 450 m d'écart) le plaçaient ~150 m trop bas.
+// La base de la couche stable (inversion ou air presque isotherme : moins de 2 °C/km de refroidissement jusqu'au niveau
+// suivant) plus 205 m le place sans biais aux trois endroits, à ~80 m près en médiane (contre ~150 m).
+const STABLE_LAPSE = 2;      // °C/km
+const TOP_ABOVE_BASE = 205;  // m
 
-// Couche nuageuse basse dans la vallée : couverture au ras du fond de vallée, sommet estimé.
-function valleyLayer(vp, alt) {
-  const lv = vp.levels.filter((l) => l.z > vp.ground - 20);
-  const floorTop = Math.min(alt - 30, vp.ground + FLOOR_DEPTH);
-  let seaCC = 0;
-  for (const l of lv) if (l.z <= floorTop) seaCC = Math.max(seaCC, l.cc);
-
-  const vis = vp.sfc.fogVis;
-  let fogTop = null;
-  if (vis != null) {
-    const fogCC = vis < 1000 ? 95 : vis < 2500 ? 60 : 0;
-    if (fogCC > seaCC) { seaCC = fogCC; fogTop = vp.ground + 150; }
+// Base de la couche stable la plus basse au-dessus du fond de vallée (z d'un niveau du modèle), ou null.
+function stableBase(levels, ground) {
+  for (let i = 0; i + 1 < levels.length; i++) {
+    const a = levels[i], b = levels[i + 1];
+    if (a.z <= ground || a.z > 2200) continue;
+    if (((a.t - b.t) / (b.z - a.z)) * 1000 < STABLE_LAPSE) return a.z;
   }
-  const hf = fogEstimate(vp.sfc.temperature_2m, vp.sfc.dew_point_2m ?? dewPoint(vp.sfc.temperature_2m, vp.sfc.relative_humidity_2m),
-    vp.sfc.wind_speed_10m, vp.levels, vp.ground);
-  let diag = false;
-  if (hf.cc > seaCC) { seaCC = hf.cc; fogTop = hf.top; diag = true; }
-  if (noNativeLow(vp.sfc.cloud_cover_low, vis)) seaCC = Math.min(seaCC, HUMID_CAP);
+  return null;
+}
 
-  // Sommet : couche >= 40 % partant du fond de vallée, puis premier niveau sec au-dessus.
-  const TH = 40;
-  let top = null;
-  const iStart = lv.findIndex((l) => l.cc >= TH && l.z <= floorTop);
-  if (iStart >= 0) {
-    let j = iStart;
-    while (j + 1 < lv.length && lv[j + 1].cc >= TH) j++;
-    if (j + 1 < lv.length) {
-      const a = lv[j], b = lv[j + 1];
-      top = a.z + ((a.cc - TH) / (a.cc - b.cc)) * (b.z - a.z);
-    } else top = lv[j].z;
-  } else if (fogTop != null) top = Math.min(fogTop, alt - 30);
-  return { seaCC, top, diag };
+// Probabilité de mer de nuages (régression logistique ajustée sur les webcams). Entrées normalisées :
+// écart température / point de rosée à 2 m en vallée (/10 °C), humidité maximale sous la couche stable (/100),
+// force de l'inversion (/10 °C) et, pour un sommet, nuage au sommet (/100), vent (/50 km/h), marge entre le dessus
+// prévu et le sommet (/300 m). Validée d'un massif à l'autre (Hohneck ↔ Champ du Feu).
+const SEA_VALLEY = { b0: -1.58, spread: -5.53, rh: 2.92, inv: 5.34 };
+const SEA_SITE = { b0: -2.24, spread: -3.28, rh: 3.11, summit: -1.58, inv: 2.07, wind: -0.51, gap: 1.57 };
+const sigmoid = (z) => 1 / (1 + Math.exp(-z));
+
+// Caractéristiques de la vallée communes à la couche et à l'indice.
+function valleyState(vp) {
+  const lv = vp.levels.filter((l) => l.z > vp.ground - 20);
+  const base = stableBase(lv, vp.ground);
+  const t2 = vp.sfc.temperature_2m;
+  const td = vp.sfc.dew_point_2m ?? dewPoint(t2, vp.sfc.relative_humidity_2m);
+  const spread = t2 != null && td != null ? Math.min(t2 - td, 10) : 5;
+  const lim = base ?? vp.ground + 500;
+  const rh = Math.max(0, ...lv.filter((l) => l.rh != null && l.z <= lim).map((l) => l.rh));
+  const tBase = base == null ? null : interp(lv, base, 't');
+  return { lv, base, spread, rh, tBase, top: base == null ? null : base + TOP_ABOVE_BASE };
+}
+
+// Couche nuageuse basse dans la vallée : probabilité de mer (0–100, « couverture ») et dessus estimé.
+function valleyLayer(vp) {
+  const v = valleyState(vp);
+  let inv = 0;
+  if (v.base != null) {
+    const up = [200, 400, 600, 800].map((dz) => interp(v.lv, v.base + dz, 't')).filter((t) => t != null);
+    if (up.length) inv = clamp(Math.max(...up) - v.tBase, -5, 10);
+  }
+  const p = sigmoid(SEA_VALLEY.b0 + SEA_VALLEY.spread * v.spread / 10 + SEA_VALLEY.rh * v.rh / 100 + SEA_VALLEY.inv * inv / 10);
+  return { seaCC: Math.round(100 * p), top: v.top, diag: false };
 }
 
 function scoreHour(sp, vp, alt) {
   if (!sp || !vp) return null;
-  const { seaCC, top, diag } = valleyLayer(vp, alt);
+  const v = valleyState(vp);
+  const { seaCC } = valleyLayer(vp);
 
   const summitCC = clamp(interp(sp.levels, alt + 20, 'cc') ?? 0, 0, 100);
   let aboveCC = 0;
@@ -239,22 +254,20 @@ function scoreHour(sp, vp, alt) {
   aboveCC = Math.max(aboveCC, sp.sfc.cloud_cover_mid ?? 0);
   const high = sp.sfc.cloud_cover_high ?? 0;
 
-  // Inversion : T au-dessus du sommet vs T dans la couche nuageuse.
-  const zb = Math.max(vp.ground + 50, (top ?? alt - 200) - 80);
-  const tLow = interp(vp.levels, zb, 't');
-  let dT = -Infinity;
-  for (const dz of [0, 150, 300, 500]) {
-    const tUp = interp(sp.levels, alt + dz, 't');
-    if (tUp != null && tLow != null) dT = Math.max(dT, tUp - tLow);
+  // Inversion : air au-dessus du sommet plus chaud que la base de la couche stable en vallée.
+  let dT = null;
+  if (v.tBase != null) {
+    for (const dz of [0, 150, 300, 500]) {
+      const tUp = interp(sp.levels, alt + dz, 't');
+      if (tUp != null) dT = Math.max(dT ?? -Infinity, tUp - v.tBase);
+    }
   }
-  if (!Number.isFinite(dT)) dT = null;
-  const invF = dT == null ? 0.8 : 0.5 + 0.5 * lerp01(dT, -3, 0);
+  const wind = interp(sp.levels, alt, 'ws') ?? sp.sfc.wind_speed_10m ?? 15;
+  const gap = v.top == null ? -300 : clamp(alt - v.top, -300, 600);
 
-  const wind = interp(sp.levels, alt, 'ws') ?? sp.sfc.wind_speed_10m ?? 0;
-  const windF = 1 - 0.5 * lerp01(wind, 25, 55);
-
-  const score = 100 * (seaCC / 100) * (1 - summitCC / 100) * (1 - 0.85 * aboveCC / 100)
-    * (1 - 0.25 * high / 100) * invF * windF;
+  const S = SEA_SITE;
+  const score = 100 * sigmoid(S.b0 + S.spread * v.spread / 10 + S.rh * v.rh / 100 + S.summit * summitCC / 100
+    + S.inv * clamp(dT ?? 0, -5, 10) / 10 + S.wind * Math.min(wind, 60) / 50 + S.gap * gap / 300);
 
   // Conditions au sommet (profil interpolé à l'altitude du site) et en vallée (2 m).
   const sT = interp(sp.levels, alt, 't');
@@ -269,7 +282,7 @@ function scoreHour(sp, vp, alt) {
   return {
     met,
     score: Math.round(clamp(score, 0, 100)),
-    seaCC: Math.round(seaCC), top: top == null ? null : Math.round(top), diagFog: diag,
+    seaCC, top: v.top == null ? null : Math.round(v.top), diagFog: false,
     summitCC: Math.round(summitCC), aboveCC: Math.round(aboveCC), high: Math.round(high),
     dT: dT == null ? null : Math.round(dT * 10) / 10, wind: Math.round(wind),
   };
@@ -419,7 +432,7 @@ export function layerSeries(data, key, modelKey) {
     let cc = 0, n = 0, top = 0, nt = 0;
     for (const prof of per) {
       if (!prof[i]) continue;
-      const r = valleyLayer(prof[i], 5000);
+      const r = valleyLayer(prof[i]);
       cc += r.seaCC; n++;
       if (r.top != null && r.seaCC >= LAYER_MIN_CC) { top += r.top; nt++; }
     }

@@ -68,18 +68,33 @@ AROME/ARPEGE s’arrête vers le 5ᵉ jour : au-delà, l’indice repose sur ICO
 Si Open-Meteo ne répond pas (surcharge), l’app réessaie avec des pauses puis affiche les dernières prévisions en cache.
 
 Pour chaque site, on teste plusieurs vallées de référence (plateau lorrain, Bruche, plaine d’Alsace, Mossig, Zorn…)
-et on garde la meilleure :
+et on garde la meilleure.
 
-| Facteur | Source |
+**Dessus de la mer de nuages** : base de l’inversion = premier niveau au-dessus du fond de vallée (sous 2200 m) où
+la température baisse de moins de 2 °C/km vers le niveau suivant ; le dessus des nuages est 205 m plus haut. Les modèles
+mettent le nuage trop bas (ou pas du tout), mais placent bien l’inversion qui le coiffe. Vérifié sur trois webcams
+(Hohneck, Champ du Feu, Grand Brézouard) : biais ~0 (contre −125 à −190 m avant), écart médian 40 à 150 m. Utilisé
+pour la page d’un lieu, la coupe et la vue 3D.
+
+**Indice** : probabilité (régression logistique calée sur ~430 matins observés aux webcams du Hohneck et du
+Champ du Feu, avec l’agrégation de l’app : meilleure vallée par modèle, puis consensus) :
+
+| Facteur | Effet |
 |---|---|
-| Nuages bas en vallée sous le sommet | couverture nuageuse aux niveaux de pression des 350 premiers mètres au-dessus du fond de vallée (une couche suspendue plus haut ne compte pas) + brouillard (visibilité), retenu seulement s’il dure plus d’une heure + brouillard déduit de l’air au sol (écart température / point de rosée sous ~2 °C, inversion juste au-dessus, vent faible), aussi tracé sur le graphique. Ces signaux d’humidité sont plafonnés à 30 % quand le modèle lui-même ne prévoit ni nuages bas (moins de 20 %) ni visibilité réduite (plus de 5 km) |
-| Sommet hors du nuage | couverture interpolée à l’altitude du site |
-| Ciel dégagé au-dessus | couverture des niveaux au-dessus + nuages moyens (nuages hauts légèrement pénalisants) |
-| Inversion | T au-dessus du sommet − T dans la couche nuageuse |
-| Vent faible | vent interpolé à l’altitude du site (pénalise au-delà de 25 km/h) |
+| Écart température / point de rosée à 2 m en vallée | air sec → moins de chances |
+| Humidité maximale entre le fond de vallée et la base de l’inversion | humide → plus de chances |
+| Couverture nuageuse au sommet | sommet dans le nuage → moins |
+| Inversion : T au-dessus du sommet − T à la base | forte → plus |
+| Vent au sommet | fort → moins |
+| Altitude du sommet − dessus prévu | sommet bien au-dessus → plus |
+
+Validation (matins avec observation webcam) : jours de mer, indice médian 91 (Champ du Feu) et 95 (Hohneck), toujours
+≥ 50 ; matins dans le brouillard, médiane ~10. Les matins « dégagés » pour la webcam dépassent 50 une fois sur quatre
+à une fois sur trois, mais vus à l’œil ce sont presque toujours des mers de nuages sur la plaine d’Alsace (à l’horizon), que la
+mesure automatique ne compte pas. Les nuits ne sont pas dans le calage.
 
 L’indice retient le meilleur créneau entre 1 h avant et 2 h après le lever du soleil, et entre 2 h avant et 1 h après le coucher.
-Les seuils et pondérations sont dans `js/forecast.js` (`scoreHour`). C’est une heuristique, à ajuster avec l’expérience du terrain.
+Coefficients dans `js/forecast.js` (`SEA_SITE`, `SEA_VALLEY`, `stableBase`).
 
 ## Fichiers
 

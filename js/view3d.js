@@ -2,7 +2,7 @@
 // et mer de nuages placée à la hauteur prévue au-dessus de plusieurs villages, interpolée entre eux.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { toL93 } from './l93.js?v=60';
+import { toL93 } from './l93.js?v=61';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
