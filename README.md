@@ -91,7 +91,10 @@ Champ du Feu, avec l’agrégation de l’app : meilleure vallée par modèle, p
 Validation (matins avec observation webcam) : jours de mer, indice médian 91 (Champ du Feu) et 95 (Hohneck), toujours
 ≥ 50 ; matins dans le brouillard, médiane ~10. Les matins « dégagés » pour la webcam dépassent 50 une fois sur quatre
 à une fois sur trois, mais vus à l’œil ce sont presque toujours des mers de nuages sur la plaine d’Alsace (à l’horizon), que la
-mesure automatique ne compte pas. Les nuits ne sont pas dans le calage.
+mesure automatique ne compte pas. Au Champ du Feu, en revanche, sur 67 matins « dégagés » ou « brouillard » à 50 ou
+plus vérifiés à l'œil : une dizaine de mers manquées par la mesure, 8 sommets dans le brouillard (dessus sous-estimé)
+et ~45 sans mer visible, le plus souvent quand ICON seul voit une couche mince (dessus vers 550–650 m) dans la Bruche.
+Au Donon, un indice ≥ 80 est une vraie mer une fois sur deux environ. Les nuits ne sont pas dans le calage.
 
 L’indice retient le meilleur créneau entre 1 h avant et 2 h après le lever du soleil, et entre 2 h avant et 1 h après le coucher.
 Coefficients dans `js/forecast.js` (`SEA_SITE`, `SEA_VALLEY`, `stableBase`).
