@@ -866,7 +866,24 @@ body:not(.show-detail) #detail * { animation-play-state: paused; }
 }
 
 /* ---------- Vue 3D de la vallée ---------- */
-.v3d-card p { margin: 0 0 var(--sp-3); color: var(--text-2); font-size: 15px; line-height: 1.4; }
+/* Aperçu dans la page du lieu : le relief remplit la carte, pilule lever / coucher et bouton d'ouverture en verre. */
+.v3d-card {
+  padding: 0; border-radius: 28px; aspect-ratio: 4 / 3; background: #1c1a31; color: #fff;
+  --glass: rgba(59, 53, 87, .7); --glass-edge: rgba(255, 255, 255, .35); --glass-shadow: 0 6px 18px rgba(59, 53, 87, .2);
+}
+.v3d-mini { position: absolute; inset: 0; overflow: hidden; }
+.v3d-mini .v3d-canvas { cursor: grab; }
+.v3d-mini .v3d-canvas:active { cursor: grabbing; }
+.v3d-spin { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, .3); border-top-color: #fff; animation: v3d-spin .9s linear infinite; }
+@keyframes v3d-spin { to { transform: rotate(360deg); } }
+.v3d-switch-k { position: absolute; right: var(--sp-3); bottom: var(--sp-3); }
+.v3d-open {
+  position: absolute; right: var(--sp-3); top: var(--sp-3); width: 40px; height: 40px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--on-glass);
+  background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.v3d-open .ic { width: 17px; height: 17px; stroke-width: 1.8; }
 .v3d {
   position: fixed; inset: 0; z-index: 50; height: var(--app-h, 100dvh);
   background: #1c1a31; color: #fff; overflow: hidden;
@@ -932,4 +949,3 @@ body.show-3d { overflow: hidden; }
 .v3d-mode .v3d-alt:disabled { opacity: .35; }
 .v3d-alt-out { flex: none; min-width: 52px; text-align: right; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (min-width: 900px) { .v3d-panel { left: auto; right: 20px; bottom: 20px; width: 440px; border-radius: 32px; } }
-.v3d-card p.v3d-src { font-size: 12px; color: var(--text-3); margin-top: calc(-1 * var(--sp-2)); }

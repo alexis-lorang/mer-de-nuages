@@ -1,13 +1,13 @@
 import {
   SITES, VALLEYS, WEBCAMS, MODELS, VIEWS3D,
   webcamImage, webcamPlayer, meteobluePage, scoreValleys,
-} from './config.js?v=58';
+} from './config.js?v=59';
 import {
   fetchForecast, computeAll, morningWindow, eveningWindow, bestInWindow, scoreClass, nowIndex,
   siteWeather, cloudSection, layerSeries, staleCache, MORNING, EVENING,
-} from './forecast.js?v=58';
-import { icon } from './icons.js?v=58';
-import { scene } from './scene.js?v=58';
+} from './forecast.js?v=59';
+import { icon } from './icons.js?v=59';
+import { scene } from './scene.js?v=59';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -404,7 +404,7 @@ function renderDay(enter = false) {
   $('#d-day').innerHTML = `
     <div class="moments">${momentCard('rise', rise)}${momentCard('set', set)}</div>
     ${best ? sceneCard(s, d, state.sceneKind ?? bestKind) : ''}
-    ${view3dCard(s)}
+    ${view3dCard(s, d, state.v3dKind ?? state.sceneKind ?? bestKind)}
     ${cloudCard(s, d)}
     <section class="section">
       <div class="section-head"><h2>Webcams proches</h2></div>
@@ -418,6 +418,7 @@ function renderDay(enter = false) {
       <p class="muted">Vallées de référence : ${scoreValleys(s).map(valleyName).join(', ')}.</p>
       <a class="pill-btn tap" href="${meteobluePage(s)}" target="_blank" rel="noopener">Prévisions meteoblue ${icon('external')}</a>
     </div>`;
+  mountPreview();
 
   if (!enter) {
     replay([...$('#d-day').children], 'swap');
@@ -427,16 +428,82 @@ function renderDay(enter = false) {
 
 // ---------- Vue 3D de la vallée ----------
 
-function view3dCard(s) {
-  const v = VIEWS3D[s.view3d];
-  if (!v) return '';
+// Aperçu 3D centré sur le sommet du lieu, au lever ou au coucher ; la vue complète s'ouvre par le bouton du coin.
+function view3dCard(s, d, kind) {
+  if (!VIEWS3D[s.view3d]) return '';
   return `<div class="card v3d-card">
-    ${cardHead('mountain', 'Mer de nuages en 3D')}
-    <p>${v.name} en relief (LiDAR IGN), avec la couche nuageuse placée à la hauteur prévue au-dessus de
-      ${v.points.length} villages. À faire tourner et zoomer.</p>
-    <p class="v3d-src">Relief et orthophoto © IGN · prévisions Open-Meteo</p>
-    <button class="pill-btn tap" data-action="open-3d">Voir en 3D ${icon('chevron')}</button>
+    <div class="v3d-mini-slot"></div>
+    <button class="v3d-open gbtn tap" data-action="open-3d" aria-label="Ouvrir la vue 3D" title="Ouvrir la vue 3D">${icon('expand')}</button>
+    <div class="v3d-switch-k gpill" role="tablist" aria-label="Moment affiché en 3D">${gpillThumb(kind === 'set' ? 1 : 0)}
+      ${['rise', 'set'].map((k) => `<button role="tab" data-v3dkind="${k}" aria-selected="${k === kind}"
+        aria-label="${k === 'rise' ? 'Au lever' : 'Au coucher'}" title="${k === 'rise' ? 'Au lever' : 'Au coucher'}">${icon(KINDS[k].icon)}</button>`).join('')}
+    </div>
   </div>`;
+}
+
+// Heure affichée par l'aperçu : le meilleur moment de la fenêtre (lever ou coucher), sinon l'heure du soleil.
+function previewHour(s, d, kind) {
+  const m = moment(s.id, d, kind);
+  if (m) return m.i;
+  const r = state.result;
+  const t = new Date((kind === 'rise' ? r.sunrise : r.sunset)[d]);
+  const want = t.getHours() + (t.getMinutes() >= 30 ? 1 : 0);
+  const date = r.sunrise[d].slice(0, 10);
+  const i = r.times.findIndex((x) => x.startsWith(date) && new Date(x).getHours() === want);
+  return i < 0 ? 0 : i;
+}
+
+// L'aperçu garde son relief et son contexte WebGL d'un jour à l'autre : son élément est déplacé dans la nouvelle carte.
+let preview = null; // { key, el, v3d }
+async function mountPreview() {
+  const s = siteById(state.site);
+  const slot = $('#detail .v3d-mini-slot');
+  if (!slot || !state.result) return;
+  const kind = state.v3dKind ?? state.sceneKind ?? (dayBest(s.id, state.day) === moment(s.id, state.day, 'set') ? 'set' : 'rise');
+  const hourIdx = previewHour(s, state.day, kind);
+  const key = `${s.id}|${state.model}`;
+  if (preview && preview.key !== key) disposePreview();
+  if (preview) {
+    slot.replaceWith(preview.el);
+    preview.v3d?.update(view3dOptions(s));
+    preview.v3d?.setMoment(state.day, hourIdx);
+    return;
+  }
+  const el = document.createElement('div');
+  el.className = 'v3d-mini';
+  slot.replaceWith(el);
+  const p = { key, el, v3d: null };
+  preview = p;
+  try {
+    const { Valley3D } = await import('./view3d.js?v=59');
+    if (preview !== p) return;
+    p.v3d = new Valley3D(el, { ...view3dOptions(s), preview: true, pivot: s, day: state.day, hourIdx });
+    p.v3d.setPaused(!!view3d);
+  } catch (e) {
+    console.error(e);
+    el.innerHTML = '';
+  }
+}
+
+function disposePreview() {
+  preview?.v3d?.dispose();
+  preview?.el.remove();
+  preview = null;
+}
+
+function setV3dKind(kind) {
+  const card = $('#detail .v3d-card');
+  if (!card || card.querySelector(`[data-v3dkind="${kind}"][aria-selected="true"]`)) return;
+  const from = kind === 'set' ? 0 : 1;
+  state.v3dKind = kind;
+  for (const b of card.querySelectorAll('[data-v3dkind]')) b.setAttribute('aria-selected', String(b.dataset.v3dkind === kind));
+  const th = $('.gpill-thumb', card);
+  th.style.setProperty('--k', kind === 'set' ? 1 : 0);
+  th.classList.remove('slide');
+  void th.offsetWidth;
+  slideThumb(card, from);
+  const s = siteById(state.site);
+  preview?.v3d?.setMoment(state.day, previewHour(s, state.day, kind));
 }
 
 // Options passées à la vue : villages avec leurs prévisions, sommets, jours et heures.
@@ -476,7 +543,8 @@ async function open3d() {
   requestAnimationFrame(() => host.classList.add('on'));
   document.body.classList.add('show-3d');
   try {
-    const { Valley3D } = await import('./view3d.js?v=58');
+    preview?.v3d?.setPaused(true);
+    const { Valley3D } = await import('./view3d.js?v=59');
     if (!document.body.classList.contains('show-3d')) return; // refermée pendant le chargement
     view3d = new Valley3D(host, {
       ...view3dOptions(s),
@@ -492,6 +560,7 @@ async function open3d() {
 function close3d() {
   view3d?.dispose();
   view3d = null;
+  preview?.v3d?.setPaused(false);
   document.body.classList.remove('show-3d');
   const host = $('#view3d');
   if (host) { host.classList.remove('on'); setTimeout(() => { if (!view3d) host.innerHTML = ''; }, 350); }
@@ -1049,6 +1118,7 @@ function route() {
     state.day = r.day;
     if (changed) {
       state.sceneKind = null;
+      state.v3dKind = null;
       $('.scroller', detail).scrollTop = 0;
       renderDetail(true);
     }
@@ -1060,6 +1130,7 @@ function route() {
     if (!r.v3d) $('h1', detail)?.focus({ preventScroll: true });
   } else {
     close3d();
+    preview?.v3d?.setPaused(true);
     onDetail = false;
     document.body.classList.remove('show-detail');
     detail.inert = true;
@@ -1076,6 +1147,7 @@ function selectDay(d) {
   selectDay.t = setTimeout(() => box?.style.removeProperty('--dx'), 700);
   state.day = d;
   state.sceneKind = null;
+  state.v3dKind = null;
   history.replaceState(history.state, '', `#/lieu/${state.site}/${d}`);
   $$('.segmented .seg').forEach((b) => b.setAttribute('aria-selected', String(Number(b.dataset.day) === d)));
   $('.seg-thumb')?.style.setProperty('--k', detailDays().indexOf(d));
@@ -1084,12 +1156,13 @@ function selectDay(d) {
 
 // Délégation des clics.
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-action], [data-site], [data-day], [data-cam], [data-model], [data-cloudview], [data-theme-pref], [data-scene], [data-chartvalley]');
+  const t = e.target.closest('[data-action], [data-site], [data-day], [data-cam], [data-model], [data-cloudview], [data-theme-pref], [data-scene], [data-chartvalley], [data-v3dkind]');
   if (!t) return;
   if (t.dataset.cam) return openCam(WEBCAMS.find((c) => c.id === Number(t.dataset.cam)));
   if (t.dataset.model) return setModel(t.dataset.model);
   if (t.dataset.themePref) return setThemePref(t.dataset.themePref);
   if (t.dataset.scene) return setSceneKind(t.dataset.scene);
+  if (t.dataset.v3dkind) return setV3dKind(t.dataset.v3dkind);
   if (t.dataset.chartvalley) return setChartValley(t.dataset.chartvalley);
   if (t.dataset.cloudview) return setCloudView(t.dataset.cloudview);
   if (t.dataset.site) return openSite(t.dataset.site, Number(t.dataset.day));

@@ -33,7 +33,10 @@ pour l’ouvrir en plein écran comme une app.
   vent, accord des modèles) ; le lieu et le lien vers meteoblue.
   Retour par le bouton « Lieux » flottant en bas, ou en glissant depuis le bord gauche (app installée).
   Rien d’interactif dans le haut de l’écran : en mode application, iOS floute la zone sous la barre d’état.
-- **Vue 3D** (carte « Mer de nuages en 3D » sur chaque lieu) : relief LiDAR HD IGN et orthophoto, à faire tourner
+- **Aperçu 3D** (page d’un lieu) : le relief centré sur le sommet, avec la couche prévue au lever ou au coucher
+  (pilule comme pour la coupe). Glisser horizontalement fait tourner la caméra autour du sommet (à la souris, aussi
+  verticalement) ; le bouton du coin ouvre la vue complète.
+- **Vue 3D** : relief LiDAR HD IGN et orthophoto, à faire tourner
   (un doigt), zoomer et déplacer (deux doigts). La couche nuageuse est placée à la hauteur prévue au-dessus de
   plusieurs villages (calcul de l'indice), puis interpolée entre eux. Quatre zones (lieux ; villages) :
   **Bruche** (Donon, Rocher de Mutzig ; Grandfontaine, Rothau, Schirmeck, Wisches, Lutzelhouse, Urmatt),

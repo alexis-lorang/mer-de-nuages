@@ -2,7 +2,7 @@
 // et mer de nuages placée à la hauteur prévue au-dessus de plusieurs villages, interpolée entre eux.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { toL93 } from './l93.js?v=58';
+import { toL93 } from './l93.js?v=59';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -130,15 +130,18 @@ export class Valley3D {
   /**
    * @param {HTMLElement} host élément plein écran qui reçoit la vue
    * @param {object} opts { view, points, times, sunrise, sunset, days, day, hourIdx, icons, onClose }
+   *   Aperçu (carte de la page d'un lieu) : { preview: true, pivot: { lat, lon, alt } } ; pas de panneau ni
+   *   d'étiquettes, la caméra tourne autour du sommet (glisser horizontalement ; à la souris, aussi verticalement).
    */
   constructor(host, opts) {
     this.host = host;
     this.opts = opts;
+    this.preview = !!opts.preview;
     this.day = opts.day;
     this.hourIdx = opts.hourIdx;
     this.manual = false;
     this.manualTop = 600;
-    this.buildDom();
+    if (this.preview) this.buildPreviewDom(); else this.buildDom();
     this.start().catch((e) => {
       console.error(e);
       this.$('.v3d-loading').innerHTML = `<p>Vue 3D indisponible : ${e.message}</p>`;
@@ -199,6 +202,23 @@ export class Valley3D {
     this.renderDays();
   }
 
+  buildPreviewDom() {
+    this.host.innerHTML = `
+      <div class="v3d-sky"></div>
+      <canvas class="v3d-canvas"></canvas>
+      <div class="v3d-loading"><span class="v3d-spin" aria-hidden="true"></span></div>`;
+  }
+
+  /** Aperçu : nouveau jour / heure (lever ou coucher), sans recharger le relief. */
+  setMoment(day, hourIdx) {
+    this.day = day;
+    this.hourIdx = hourIdx;
+    this.refresh();
+  }
+
+  /** Aperçu : arrête le rendu (vue plein écran ouverte, page quittée). */
+  setPaused(on) { this.paused = on; }
+
   // Indices horaires du jour choisi.
   dayHours() {
     const date = this.opts.sunrise[this.day].slice(0, 10);
@@ -208,6 +228,7 @@ export class Valley3D {
   }
 
   renderDays() {
+    if (this.preview) return;
     this.$('.v3d-days').innerHTML = this.opts.days.map(({ d, label }) =>
       `<button role="tab" data-v3dday="${d}" aria-selected="${d === this.day}">${label}</button>`).join('');
     const hours = this.dayHours();
@@ -331,7 +352,27 @@ export class Valley3D {
     this.buildClouds();
     this.buildLabels();
 
-    // Caméra : depuis l'aval (nord-est), regard vers le Donon en remontant la vallée.
+    if (this.preview) this.setupOrbit(); else this.setupControls();
+
+    this.resize = this.resize.bind(this);
+    if (this.preview) {
+      this.ro = new ResizeObserver(this.resize);
+      this.ro.observe(this.host);
+      // Pas de rendu quand la carte est hors de l'écran.
+      this.io = new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; });
+      this.io.observe(this.host);
+    } else addEventListener('resize', this.resize);
+    this.resize();
+    this.refresh();
+    this.clock = new THREE.Clock();
+    renderer.setAnimationLoop(() => this.frame());
+    this.$('.v3d-loading').remove();
+  }
+
+  // Caméra : depuis l'aval (nord-est), regard vers le Donon en remontant la vallée.
+  setupControls() {
+    const { camera, meta } = this;
+    const canvas = this.renderer.domElement;
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
@@ -345,14 +386,56 @@ export class Valley3D {
     camera.position.set(px * far, py * far, pz * far);
     controls.addEventListener('change', () => this.keepAboveGround());
     this.controls = controls;
+  }
 
-    this.resize = this.resize.bind(this);
-    addEventListener('resize', this.resize);
-    this.resize();
-    this.refresh();
-    this.clock = new THREE.Clock();
-    renderer.setAnimationLoop(() => this.frame());
-    this.$('.v3d-loading').remove();
+  // Aperçu : orbite autour du sommet. Le glisser horizontal tourne la caméra et laisse le défilement vertical
+  // de la page au navigateur (touch-action: pan-y) ; à la souris, le glisser vertical incline aussi la vue.
+  setupOrbit() {
+    const { lat, lon, alt } = this.opts.pivot;
+    const { x, z } = this.toScene(lon, lat);
+    this.pivot = new THREE.Vector3(x, Math.max(alt ?? 0, this.heightAt(x, z)), z);
+    const [cx, , cz] = this.opts.view.camera ?? [9000, 6500, -7500];
+    // Même direction que la vue plein écran (depuis la vallée vers le sommet).
+    this.orbit = { yaw: Math.atan2(cx, cz), pitch: THREE.MathUtils.degToRad(24), dist: 5200, vel: 0, auto: !matchMedia('(prefers-reduced-motion: reduce)').matches };
+    const canvas = this.renderer.domElement;
+    canvas.style.touchAction = 'pan-y';
+    let drag = null;
+    const down = (e) => {
+      if (e.button > 0) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), mouse: e.pointerType === 'mouse' };
+      this.orbit.auto = false;
+      this.orbit.vel = 0;
+      if (drag.mouse) canvas.setPointerCapture(e.pointerId);
+    };
+    const move = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const w = Math.max(200, this.host.clientWidth);
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      const now = performance.now(), dt = Math.max(1, now - drag.t);
+      const dyaw = (-dx / w) * Math.PI;
+      this.orbit.yaw += dyaw;
+      this.orbit.vel = (dyaw / dt) * 16;
+      if (drag.mouse) this.orbit.pitch = clamp(this.orbit.pitch + (dy / w) * 1.5, THREE.MathUtils.degToRad(6), THREE.MathUtils.degToRad(70));
+      Object.assign(drag, { x: e.clientX, y: e.clientY, t: now });
+    };
+    const up = (e) => { if (drag && e.pointerId === drag.id) drag = null; };
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', () => { drag = null; this.orbit.vel = 0; });
+    this.placeOrbitCamera();
+  }
+
+  placeOrbitCamera() {
+    const { yaw, pitch, dist } = this.orbit;
+    const c = this.camera.position;
+    c.set(
+      this.pivot.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+      this.pivot.y + Math.sin(pitch) * dist,
+      this.pivot.z + Math.cos(yaw) * Math.cos(pitch) * dist,
+    );
+    this.keepAboveGround();
+    this.camera.lookAt(this.pivot);
   }
 
   // Socle sous le relief (effet maquette).
@@ -433,12 +516,13 @@ export class Valley3D {
   }
 
   buildLabels() {
+    // Aperçu : pas d'étiquettes affichées, mais les villages servent au calcul de la couche.
     const box = this.$('.v3d-labels');
     this.labels = this.opts.points.map((pt) => {
       const { x, z } = this.toScene(pt.lon, pt.lat);
       const el = document.createElement('div');
       el.className = `v3d-label ${pt.kind}`;
-      box.append(el);
+      box?.append(el);
       return { pt, x, z, ground: this.heightAt(x, z), el, y: 0 };
     });
   }
@@ -471,12 +555,12 @@ export class Valley3D {
       const lo = Math.min(...tops), hi = Math.max(...tops);
       status = lo === hi || hi - lo < 30 ? `couche jusqu’à ≈ ${Math.round(f.mean / 10) * 10} m` : `couche jusqu’à ${Math.round(lo / 10) * 10}–${Math.round(hi / 10) * 10} m`;
     } else status = f.vals.length ? 'pas de couche basse prévue' : 'prévisions des villages indisponibles';
-    this.$('.v3d-status').textContent = `${dayLabel} ${fmtHour.format(t)} · ${status}`;
-    this.$('.v3d-alt-out').textContent = this.manual ? `${this.manualTop} m` : f.mean != null ? `${Math.round(f.mean / 10) * 10} m` : '–';
+    if (!this.preview) this.$('.v3d-status').textContent = `${dayLabel} ${fmtHour.format(t)} · ${status}`;
+    if (!this.preview) this.$('.v3d-alt-out').textContent = this.manual ? `${this.manualTop} m` : f.mean != null ? `${Math.round(f.mean / 10) * 10} m` : '–';
     if (!this.scene) return;
 
     // Soleil et ambiance.
-    const { lat, lon } = this.opts.points[0];
+    const { lat, lon } = this.opts.pivot ?? this.opts.points[0];
     const sp = sunPosition(t, lat, lon);
     const elevDeg = THREE.MathUtils.radToDeg(sp.alt);
     const L = lighting(elevDeg);
@@ -551,13 +635,25 @@ export class Valley3D {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // Écran en portrait : on recule pour voir toute la vallée.
-    this.camera.fov = w < h ? 55 : 42;
+    this.camera.fov = this.preview ? 42 : w < h ? 55 : 42;
     this.camera.updateProjectionMatrix();
   }
 
   frame() {
+    const dt = Math.min(0.1, this.clock.getDelta());
+    this.elapsed = (this.elapsed ?? 0) + dt;
+    if (this.preview) {
+      if (this.paused || this.visible === false) return;
+      const o = this.orbit;
+      if (o.auto) o.yaw += dt * THREE.MathUtils.degToRad(4);
+      else if (Math.abs(o.vel) > 1e-5) { o.yaw += o.vel; o.vel *= 0.92; }
+      this.placeOrbitCamera();
+      this.cloudUniforms.uTime.value = this.elapsed;
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
     this.controls.update();
-    this.cloudUniforms.uTime.value = this.clock.getElapsedTime();
+    this.cloudUniforms.uTime.value = this.elapsed;
     this.renderer.render(this.scene, this.camera);
     const w = this.host.clientWidth, h = this.host.clientHeight;
     const v = new THREE.Vector3();
@@ -572,9 +668,11 @@ export class Valley3D {
   dispose() {
     this.disposed = true;
     removeEventListener('resize', this.resize);
+    this.ro?.disconnect();
+    this.io?.disconnect();
     if (!this.renderer) return;
     this.renderer.setAnimationLoop(null);
-    this.controls.dispose();
+    this.controls?.dispose();
     this.scene.traverse((o) => {
       o.geometry?.dispose();
       if (o.material) { o.material.map?.dispose(); o.material.dispose(); }
