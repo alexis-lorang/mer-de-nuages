@@ -1,5 +1,5 @@
 // Récupération Open-Meteo + calcul de l'indice "mer de nuages".
-import { SITES, VALLEYS, MODELS, scoreValleys } from './config.js?v=62';
+import { SITES, VALLEYS, MODELS, VIEWS3D, scoreValleys } from './config.js?v=63';
 
 const LEVELS = [1000, 975, 950, 925, 900, 850, 800, 700];
 const WIND_LEVELS = [950, 925, 900, 850];
@@ -305,8 +305,15 @@ export function computeAll(data, modelKey) {
     for (const [k, loc] of Object.entries(data.raw)) profiles[m][k] = buildProfiles(loc, m);
   }
 
+  // Couche affichée pour chaque lieu : celle de sa vue 3D (villages de la vallée).
+  const series = {};
+  const villages = (s) => (VIEWS3D[s.view3d]?.points ?? [])
+    .filter((k) => data.raw[k])
+    .map((k) => ({ series: (series[k] ??= layerSeries(data, k, modelKey)) }));
+
   const sites = {};
   for (const s of SITES) {
+    const vs = villages(s);
     const hours = times.map((t, i) => {
       const perModel = {};
       for (const m of models) {
@@ -320,9 +327,12 @@ export function computeAll(data, modelKey) {
       const vals = Object.values(perModel);
       if (!vals.length) return { time: t, score: null, perModel };
       // Modèles en désaccord : celui qui voit la mer de nuages compte double (pondération du calage).
-      const ref = vals.reduce((a, r) => (r.score > a.score ? r : a));
-      const others = vals.filter((r) => r !== ref);
-      const avg = Math.round((2 * ref.score + others.reduce((a, r) => a + r.score, 0)) / (2 + others.length));
+      const best = vals.reduce((a, r) => (r.score > a.score ? r : a));
+      const others = vals.filter((r) => r !== best);
+      const avg = Math.round((2 * best.score + others.reduce((a, r) => a + r.score, 0)) / (2 + others.length));
+      // Couche affichée : celle du modèle le plus sûr d'en voir une (même règle que layerSeries, donc que la vue 3D).
+      const lay = vs.length ? layerOfView(vs, i) : pickLayer(vals);
+      const ref = { ...best, seaCC: lay?.seaCC ?? best.seaCC, top: lay?.top ?? null };
       // Conditions au sommet : moyenne des modèles ; vallée : celle du modèle de référence.
       const mean = (k) => {
         const xs = vals.map((v) => v.met.site[k]).filter((x) => x != null);
@@ -422,19 +432,33 @@ export function nowIndex(result) {
 // Couche basse heure par heure au-dessus d'un village (vue 3D) : sommet et couverture, comme pour l'indice
 // mais sans limite de sommet. En consensus : moyenne des modèles (sommet : modèles qui voient une couche).
 export const LAYER_MIN_CC = 25;
+
+// Couche retenue quand les modèles diffèrent : celle du modèle qui la voit le plus sûrement (probabilité la plus haute),
+// pas la moyenne des dessus (une couche à 500 m et une autre à 1 700 m ne font pas une couche à 1 100 m).
+// Sur les mers vues aux webcams : biais −10 à +17 m, écart médian 26 à 120 m selon le lieu.
+function pickLayer(rs) {
+  const ok = rs.filter((r) => r.top != null && r.seaCC >= LAYER_MIN_CC);
+  return ok.length ? ok.reduce((a, r) => (r.seaCC > a.seaCC ? r : a)) : null;
+}
+
+// Couche de la vue 3D à l'heure i, à partir des villages { series } (series = layerSeries) : moyenne des dessus des
+// villages qui ont une couche au-dessus de leur sol, arrondie à 10 m. C'est l'altitude affichée par la vue 3D ;
+// le schéma et le tableau d'un lieu reprennent la même.
+export function layerOfView(villages, i) {
+  const rs = villages.map((v) => v.series?.[i]).filter((r) => r && r.top != null && r.top > (r.ground ?? -Infinity) + 15);
+  if (!rs.length) return null;
+  const mean = (k) => rs.reduce((a, r) => a + r[k], 0) / rs.length;
+  return { top: Math.round(mean('top') / 10) * 10, seaCC: Math.round(mean('seaCC')), lo: Math.min(...rs.map((r) => r.top)), hi: Math.max(...rs.map((r) => r.top)) };
+}
 export function layerSeries(data, key, modelKey) {
   const loc = data.raw[key];
   if (!loc) return null;
   const per = MODELS[modelKey].ids.map((m) => buildProfiles(loc, m));
   return loc.hourly.time.map((time, i) => {
-    let cc = 0, n = 0, top = 0, nt = 0;
-    for (const prof of per) {
-      if (!prof[i]) continue;
-      const r = valleyLayer(prof[i]);
-      cc += r.seaCC; n++;
-      if (r.top != null && r.seaCC >= LAYER_MIN_CC) { top += r.top; nt++; }
-    }
-    return { time, ground: loc.elevation ?? null, seaCC: n ? Math.round(cc / n) : null, top: nt ? Math.round(top / nt) : null };
+    const rs = per.filter((prof) => prof[i]).map((prof) => valleyLayer(prof[i]));
+    const lay = pickLayer(rs);
+    const cc = lay ? lay.seaCC : rs.length ? Math.round(rs.reduce((a, r) => a + r.seaCC, 0) / rs.length) : null;
+    return { time, ground: loc.elevation ?? null, seaCC: cc, top: lay ? Math.round(lay.top) : null };
   });
 }
 

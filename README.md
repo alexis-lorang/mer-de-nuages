@@ -75,7 +75,9 @@ et on garde la meilleure.
 la température baisse de moins de 2 °C/km vers le niveau suivant ; le dessus des nuages est 205 m plus haut. Les modèles
 mettent le nuage trop bas (ou pas du tout), mais placent bien l’inversion qui le coiffe. Vérifié sur trois webcams
 (Hohneck, Champ du Feu, Grand Brézouard) : biais ~0 (contre −125 à −190 m avant), écart médian 40 à 150 m. Utilisé
-pour la page d’un lieu, la coupe et la vue 3D.
+pour la page d’un lieu, la coupe et la vue 3D. Quand les modèles diffèrent, chaque village prend la couche du modèle
+qui la voit le plus sûrement (pas la moyenne d’une couche à 500 m et d’une autre à 1 700 m). L’altitude affichée
+(schéma, tableau, vue 3D) est la même partout : la moyenne des dessus des villages de la vue 3D du lieu.
 
 **Indice** : probabilité (régression logistique calée sur ~790 matins observés aux webcams du Hohneck et du
 Champ du Feu, avec l’agrégation de l’app : meilleure vallée par modèle, puis consensus où le modèle le plus favorable compte double) :

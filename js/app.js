@@ -1,16 +1,16 @@
 import {
   SITES, VALLEYS, WEBCAMS, MODELS, VIEWS3D, SUMMIT_CAMS,
   webcamImage, webcamPlayer, meteobluePage, scoreValleys,
-} from './config.js?v=62';
+} from './config.js?v=63';
 import {
   fetchForecast, computeAll, morningWindow, eveningWindow, bestInWindow, scoreClass, nowIndex,
   siteWeather, cloudSection, layerSeries, staleCache, MORNING, EVENING,
-} from './forecast.js?v=62';
-import { icon } from './icons.js?v=62';
-import { scene } from './scene.js?v=62';
+} from './forecast.js?v=63';
+import { icon } from './icons.js?v=63';
+import { scene } from './scene.js?v=63';
 import {
   archiveDates, dayImages, altitudeMap, drawMask, altitudeAt, observations, saveObservation, deleteObservation,
-} from './webcam.js?v=62';
+} from './webcam.js?v=63';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -480,7 +480,7 @@ async function mountPreview() {
   const p = { key, el, v3d: null };
   preview = p;
   try {
-    const { Valley3D } = await import('./view3d.js?v=62');
+    const { Valley3D } = await import('./view3d.js?v=63');
     if (preview !== p) return;
     p.v3d = new Valley3D(el, { ...view3dOptions(s), preview: true, pivot: s, data: `data/preview/${s.id}`, day: state.day, hourIdx });
     p.v3d.setPaused(!!view3d);
@@ -549,7 +549,7 @@ async function open3d() {
   document.body.classList.add('show-3d');
   try {
     preview?.v3d?.setPaused(true);
-    const { Valley3D } = await import('./view3d.js?v=62');
+    const { Valley3D } = await import('./view3d.js?v=63');
     if (!document.body.classList.contains('show-3d')) return; // refermée pendant le chargement
     view3d = new Valley3D(host, {
       ...view3dOptions(s),

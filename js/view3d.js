@@ -2,7 +2,7 @@
 // et mer de nuages placée à la hauteur prévue au-dessus de plusieurs villages, interpolée entre eux.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { toL93 } from './l93.js?v=62';
+import { toL93 } from './l93.js?v=63';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -578,7 +578,7 @@ export class Valley3D {
       if (l.pt.kind !== 'village') continue;
       const s = l.pt.series?.[this.hourIdx];
       if (!s || s.seaCC == null) continue;
-      const has = s.top != null && s.top > l.ground + 15;
+      const has = s.top != null && s.top > (s.ground ?? l.ground) + 15; // même règle que layerOfView (forecast.js)
       vals.push({ l, top: has ? s.top : null, cc: s.seaCC });
     }
     const tops = vals.filter((v) => v.top != null);
