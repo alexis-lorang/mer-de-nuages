@@ -1,5 +1,6 @@
 // Récupération Open-Meteo + calcul de l'indice "mer de nuages".
-import { SITES, VALLEYS, MODELS, VIEWS3D, scoreValleys } from './config.js?v=63';
+import { SITES, VALLEYS, MODELS, VIEWS3D, scoreValleys } from './config.js?v=64';
+import { toL93 } from './l93.js?v=64';
 
 const LEVELS = [1000, 975, 950, 925, 900, 850, 800, 700];
 const WIND_LEVELS = [950, 925, 900, 850];
@@ -305,11 +306,11 @@ export function computeAll(data, modelKey) {
     for (const [k, loc] of Object.entries(data.raw)) profiles[m][k] = buildProfiles(loc, m);
   }
 
-  // Couche affichée pour chaque lieu : celle de sa vue 3D (villages de la vallée).
+  // Couche affichée pour chaque lieu : celle de sa vue 3D au droit du sommet (villages de la vallée).
   const series = {};
   const villages = (s) => (VIEWS3D[s.view3d]?.points ?? [])
     .filter((k) => data.raw[k])
-    .map((k) => ({ series: (series[k] ??= layerSeries(data, k, modelKey)) }));
+    .map((k) => ({ lat: VALLEYS[k].lat, lon: VALLEYS[k].lon, series: (series[k] ??= layerSeries(data, k, modelKey)) }));
 
   const sites = {};
   for (const s of SITES) {
@@ -331,7 +332,7 @@ export function computeAll(data, modelKey) {
       const others = vals.filter((r) => r !== best);
       const avg = Math.round((2 * best.score + others.reduce((a, r) => a + r.score, 0)) / (2 + others.length));
       // Couche affichée : celle du modèle le plus sûr d'en voir une (même règle que layerSeries, donc que la vue 3D).
-      const lay = vs.length ? layerOfView(vs, i) : pickLayer(vals);
+      const lay = vs.length ? layerAt(vs, s, i) : pickLayer(vals);
       const ref = { ...best, seaCC: lay?.seaCC ?? best.seaCC, top: lay?.top ?? null };
       // Conditions au sommet : moyenne des modèles ; vallée : celle du modèle de référence.
       const mean = (k) => {
@@ -441,14 +442,24 @@ function pickLayer(rs) {
   return ok.length ? ok.reduce((a, r) => (r.seaCC > a.seaCC ? r : a)) : null;
 }
 
-// Couche de la vue 3D à l'heure i, à partir des villages { series } (series = layerSeries) : moyenne des dessus des
-// villages qui ont une couche au-dessus de leur sol, arrondie à 10 m. C'est l'altitude affichée par la vue 3D ;
-// le schéma et le tableau d'un lieu reprennent la même.
-export function layerOfView(villages, i) {
-  const rs = villages.map((v) => v.series?.[i]).filter((r) => r && r.top != null && r.top > (r.ground ?? -Infinity) + 15);
-  if (!rs.length) return null;
-  const mean = (k) => rs.reduce((a, r) => a + r[k], 0) / rs.length;
-  return { top: Math.round(mean('top') / 10) * 10, seaCC: Math.round(mean('seaCC')), lo: Math.min(...rs.map((r) => r.top)), hi: Math.max(...rs.map((r) => r.top)) };
+// Couche au droit d'un point (le sommet d'un lieu) à l'heure i, entre des villages { lat, lon, series }
+// (series = layerSeries) : même pondération que la surface nuageuse de la vue 3D (inverse du carré de la distance,
+// + 1,8 km). Le dessus est la moyenne pondérée des villages qui ont une couche au-dessus de leur sol ; la probabilité,
+// celle de tous les villages (des villages proches dégagés l'abaissent). Arrondi à 10 m : c'est le chiffre affiché par
+// le schéma, le tableau et la vue 3D.
+export function layerAt(villages, pt, i) {
+  const [x0, y0] = toL93(pt.lon, pt.lat);
+  let sw = 0, sc = 0, swt = 0, st = 0;
+  for (const v of villages) {
+    const r = v.series?.[i];
+    if (!r || r.seaCC == null) continue;
+    const [x, y] = toL93(v.lon, v.lat);
+    const w = 1 / ((x - x0) ** 2 + (y - y0) ** 2 + 1800 ** 2);
+    sw += w; sc += w * r.seaCC;
+    if (r.top != null && r.top > (r.ground ?? -Infinity) + 15) { swt += w; st += w * r.top; }
+  }
+  if (!swt) return null;
+  return { top: Math.round(st / swt / 10) * 10, seaCC: Math.round(sc / sw) };
 }
 export function layerSeries(data, key, modelKey) {
   const loc = data.raw[key];

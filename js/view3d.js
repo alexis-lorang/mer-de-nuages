@@ -2,7 +2,8 @@
 // et mer de nuages placée à la hauteur prévue au-dessus de plusieurs villages, interpolée entre eux.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { toL93 } from './l93.js?v=63';
+import { toL93 } from './l93.js?v=64';
+import { layerAt, LAYER_MIN_CC } from './forecast.js?v=64';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -286,7 +287,7 @@ export class Valley3D {
     if (on) {
       // Le curseur part de la hauteur prévue, s'il y en a une.
       const f = this.forecastLayer();
-      if (f.mean != null) { this.manualTop = Math.round(f.mean / 10) * 10; this.$('.v3d-alt').value = String(this.manualTop); }
+      if (f.at != null) { this.manualTop = f.at; this.$('.v3d-alt').value = String(this.manualTop); }
     }
     this.refresh();
   }
@@ -581,8 +582,11 @@ export class Valley3D {
       const has = s.top != null && s.top > (s.ground ?? l.ground) + 15; // même règle que layerOfView (forecast.js)
       vals.push({ l, top: has ? s.top : null, cc: s.seaCC });
     }
-    const tops = vals.filter((v) => v.top != null);
-    return { vals, mean: tops.length ? tops.reduce((a, v) => a + v.top, 0) / tops.length : null };
+    // Chiffre affiché : la couche au droit du sommet du lieu, comme le schéma et le tableau (layerAt, forecast.js).
+    const site = this.opts.site ?? this.opts.pivot;
+    const villages = (this.labels ?? []).filter((l) => l.pt.kind === 'village').map((l) => l.pt);
+    const at = site ? layerAt(villages, site, this.hourIdx) : null;
+    return { vals, at: at && at.seaCC >= LAYER_MIN_CC ? at.top : null };
   }
 
   refresh() {
@@ -592,13 +596,13 @@ export class Valley3D {
     const dayLabel = this.opts.days.find((x) => x.d === this.day)?.long ?? '';
     let status;
     if (this.manual) status = `couche simulée à ${this.manualTop} m`;
-    else if (f.mean != null) {
-      const tops = f.vals.filter((v) => v.top != null).map((v) => v.top);
-      const lo = Math.min(...tops), hi = Math.max(...tops);
-      status = lo === hi || hi - lo < 30 ? `couche jusqu’à ≈ ${Math.round(f.mean / 10) * 10} m` : `couche jusqu’à ${Math.round(lo / 10) * 10}–${Math.round(hi / 10) * 10} m`;
-    } else status = f.vals.length ? 'pas de couche basse prévue' : 'prévisions des villages indisponibles';
+    else if (f.at != null) {
+      const name = this.opts.site?.name;
+      status = `couche jusqu’à ≈ ${f.at} m${name ? ` sous le ${name}` : ''}`;
+    } else if (f.vals.some((v) => v.top != null)) status = 'couche basse dans une partie de la vallée seulement';
+    else status = f.vals.length ? 'pas de couche basse prévue' : 'prévisions des villages indisponibles';
     if (!this.preview) this.$('.v3d-status').textContent = `${dayLabel} ${fmtHour.format(t)} · ${status}`;
-    if (!this.preview) this.$('.v3d-alt-out').textContent = this.manual ? `${this.manualTop} m` : f.mean != null ? `${Math.round(f.mean / 10) * 10} m` : '–';
+    if (!this.preview) this.$('.v3d-alt-out').textContent = this.manual ? `${this.manualTop} m` : f.at != null ? `${f.at} m` : '–';
     if (!this.scene) return;
 
     // Soleil et ambiance.
