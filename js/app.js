@@ -1,13 +1,13 @@
 import {
   SITES, VALLEYS, WEBCAMS, MODELS, VIEWS3D,
   webcamImage, webcamPlayer, meteobluePage, scoreValleys,
-} from './config.js?v=59';
+} from './config.js?v=60';
 import {
   fetchForecast, computeAll, morningWindow, eveningWindow, bestInWindow, scoreClass, nowIndex,
   siteWeather, cloudSection, layerSeries, staleCache, MORNING, EVENING,
-} from './forecast.js?v=59';
-import { icon } from './icons.js?v=59';
-import { scene } from './scene.js?v=59';
+} from './forecast.js?v=60';
+import { icon } from './icons.js?v=60';
+import { scene } from './scene.js?v=60';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -428,7 +428,8 @@ function renderDay(enter = false) {
 
 // ---------- Vue 3D de la vallée ----------
 
-// Aperçu 3D centré sur le sommet du lieu, au lever ou au coucher ; la vue complète s'ouvre par le bouton du coin.
+// Aperçu 3D : disque de relief centré sur le sommet du lieu (data/preview/<lieu>, assez grand pour toute la vallée),
+// au lever ou au coucher ; la vue complète s'ouvre par le bouton du coin.
 function view3dCard(s, d, kind) {
   if (!VIEWS3D[s.view3d]) return '';
   return `<div class="card v3d-card">
@@ -475,9 +476,9 @@ async function mountPreview() {
   const p = { key, el, v3d: null };
   preview = p;
   try {
-    const { Valley3D } = await import('./view3d.js?v=59');
+    const { Valley3D } = await import('./view3d.js?v=60');
     if (preview !== p) return;
-    p.v3d = new Valley3D(el, { ...view3dOptions(s), preview: true, pivot: s, day: state.day, hourIdx });
+    p.v3d = new Valley3D(el, { ...view3dOptions(s), preview: true, pivot: s, data: `data/preview/${s.id}`, day: state.day, hourIdx });
     p.v3d.setPaused(!!view3d);
   } catch (e) {
     console.error(e);
@@ -544,7 +545,7 @@ async function open3d() {
   document.body.classList.add('show-3d');
   try {
     preview?.v3d?.setPaused(true);
-    const { Valley3D } = await import('./view3d.js?v=59');
+    const { Valley3D } = await import('./view3d.js?v=60');
     if (!document.body.classList.contains('show-3d')) return; // refermée pendant le chargement
     view3d = new Valley3D(host, {
       ...view3dOptions(s),

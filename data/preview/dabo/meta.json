@@ -1,0 +1,29 @@
+{
+  "id": "preview-dabo",
+  "name": "Rocher de Dabo",
+  "crs": "EPSG:2154",
+  "bbox": {
+    "minX": 1004100,
+    "maxX": 1021100,
+    "minY": 6838675,
+    "maxY": 6855675
+  },
+  "nx": 681,
+  "ny": 681,
+  "res": 25,
+  "min": 192.7,
+  "max": 969.7,
+  "ortho": {
+    "width": 2560,
+    "height": 2560
+  },
+  "credits": "Relief et orthophotographie © IGN – LiDAR HD, BD ORTHO®",
+  "built": "2026-12-04",
+  "center": {
+    "lat": 48.649,
+    "lon": 7.2456,
+    "x": 1012605.9469132427,
+    "y": 6847164.325734485
+  },
+  "radius": 8500
+}

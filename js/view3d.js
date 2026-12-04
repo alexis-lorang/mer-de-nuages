@@ -2,7 +2,7 @@
 // et mer de nuages placée à la hauteur prévue au-dessus de plusieurs villages, interpolée entre eux.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { toL93 } from './l93.js?v=59';
+import { toL93 } from './l93.js?v=60';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -90,6 +90,7 @@ const CLOUD_FRAG = /* glsl */`
   uniform vec3 uAmbient;
   uniform vec3 uFogColor;
   uniform float uFogFar;
+  uniform float uRadius;
   varying float vDepth;
   varying float vDens;
   varying vec3 vWorld;
@@ -104,6 +105,7 @@ const CLOUD_FRAG = /* glsl */`
     return v;
   }
   void main() {
+    if (length(vWorld.xz) > uRadius) discard;
     float dist = length(vWorld - cameraPosition);
     vec2 drift = vec2(uTime * .012, uTime * .005);
     vec2 p = vWorld.xz / 520. + drift;
@@ -125,6 +127,19 @@ const CLOUD_FRAG = /* glsl */`
     col = mix(col, uFogColor, smoothstep(uFogFar * .35, uFogFar, dist) * .8);
     gl_FragColor = vec4(col, clamp(a * (.85 + .15 * f0), 0., .97));
   }`;
+
+// Ne dessine du relief que le disque de rayon R centré sur l'origine de la scène.
+function clipToDisc(mat, R) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uDiscR = { value: R };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vDiscXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDiscXZ = (modelMatrix * vec4(position, 1.)).xz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vDiscXZ;\nuniform float uDiscR;')
+      .replace('void main() {', 'void main() {\n  if (length(vDiscXZ) > uDiscR) discard;');
+  };
+}
 
 export class Valley3D {
   /**
@@ -206,6 +221,7 @@ export class Valley3D {
     this.host.innerHTML = `
       <div class="v3d-sky"></div>
       <canvas class="v3d-canvas"></canvas>
+      <div class="v3d-labels" aria-hidden="true"></div>
       <div class="v3d-loading"><span class="v3d-spin" aria-hidden="true"></span></div>`;
   }
 
@@ -287,7 +303,7 @@ export class Valley3D {
   // ---------- Scène ----------
 
   async start() {
-    const { meta, elev, img } = await loadTerrain(this.opts.view.data);
+    const { meta, elev, img } = await loadTerrain(this.opts.data ?? this.opts.view.data);
     if (this.disposed) return;
     this.meta = meta;
     this.elev = elev;
@@ -296,6 +312,8 @@ export class Valley3D {
     this.cy = (b.minY + b.maxY) / 2;
     this.w = b.maxX - b.minX;
     this.h = b.maxY - b.minY;
+    // Aperçu : relief découpé en disque autour du sommet (centre du carré préparé pour lui).
+    this.radius = this.preview && meta.radius ? Math.min(meta.radius, this.w / 2 - meta.res, this.h / 2 - meta.res) : null;
 
     const canvas = this.$('.v3d-canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -340,9 +358,11 @@ export class Valley3D {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     tex.needsUpdate = true;
-    this.terrain = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex }));
+    const terrainMat = new THREE.MeshLambertMaterial({ map: tex });
+    if (this.radius) clipToDisc(terrainMat, this.radius);
+    this.terrain = new THREE.Mesh(geo, terrainMat);
     scene.add(this.terrain);
-    scene.add(this.buildSkirt());
+    scene.add(this.radius ? this.buildDiscSkirt() : this.buildSkirt());
 
     this.sunLight = new THREE.DirectionalLight(0xffffff, 1);
     this.hemi = new THREE.HemisphereLight(0xbfd4ff, 0x4a4030, 1);
@@ -396,7 +416,7 @@ export class Valley3D {
     this.pivot = new THREE.Vector3(x, Math.max(alt ?? 0, this.heightAt(x, z)), z);
     const [cx, , cz] = this.opts.view.camera ?? [9000, 6500, -7500];
     // Même direction que la vue plein écran (depuis la vallée vers le sommet).
-    this.orbit = { yaw: Math.atan2(cx, cz), pitch: THREE.MathUtils.degToRad(24), dist: 5200, vel: 0, auto: !matchMedia('(prefers-reduced-motion: reduce)').matches };
+    this.orbit = { yaw: Math.atan2(cx, cz), pitch: THREE.MathUtils.degToRad(26), dist: 3600, vel: 0, auto: !matchMedia('(prefers-reduced-motion: reduce)').matches };
     const canvas = this.renderer.domElement;
     canvas.style.touchAction = 'pan-y';
     let drag = null;
@@ -468,6 +488,25 @@ export class Valley3D {
     return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }));
   }
 
+  // Socle de l'aperçu : paroi le long du cercle, du relief jusqu'à la base.
+  buildDiscSkirt() {
+    const R = this.radius, N = 512;
+    const base = this.meta.min - 250;
+    const pos = [], col = [], idx = [];
+    for (let k = 0; k <= N; k++) {
+      const a = (k / N) * Math.PI * 2;
+      const x = Math.sin(a) * R, z = Math.cos(a) * R;
+      pos.push(x, this.heightAt(x, z), z, x, base, z);
+      col.push(0.42, 0.35, 0.28, 0.25, 0.2, 0.17);
+      if (k < N) { const i = k * 2; idx.push(i, i + 1, i + 2, i + 2, i + 1, i + 3); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }));
+  }
+
   /** Altitude du relief (interpolation bilinéaire) en coordonnées de scène. */
   heightAt(x, z) {
     const { nx, ny } = this.meta;
@@ -504,6 +543,7 @@ export class Valley3D {
       uAmbient: { value: new THREE.Color(0.6, 0.6, 0.7) },
       uFogColor: { value: new THREE.Color(1, 1, 1) },
       uFogFar: { value: 90000 },
+      uRadius: { value: this.radius ?? 1e9 },
     };
     const mat = new THREE.ShaderMaterial({
       vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, uniforms: this.cloudUniforms,
@@ -522,8 +562,10 @@ export class Valley3D {
       const { x, z } = this.toScene(pt.lon, pt.lat);
       const el = document.createElement('div');
       el.className = `v3d-label ${pt.kind}`;
-      box?.append(el);
-      return { pt, x, z, ground: this.heightAt(x, z), el, y: 0 };
+      // Aperçu : seulement les sommets du disque (les villages servent au calcul de la couche).
+      const shown = !this.preview || (pt.kind === 'site' && (!this.radius || Math.hypot(x, z) < this.radius - 200));
+      if (shown) box?.append(el);
+      return { pt, x, z, ground: this.heightAt(x, z), el, y: 0, shown };
     });
   }
 
@@ -650,14 +692,20 @@ export class Valley3D {
       this.placeOrbitCamera();
       this.cloudUniforms.uTime.value = this.elapsed;
       this.renderer.render(this.scene, this.camera);
+      this.placeLabels();
       return;
     }
     this.controls.update();
     this.cloudUniforms.uTime.value = this.elapsed;
     this.renderer.render(this.scene, this.camera);
+    this.placeLabels();
+  }
+
+  placeLabels() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     const v = new THREE.Vector3();
     for (const l of this.labels) {
+      if (!l.shown) continue;
       v.set(l.x, l.y, l.z).project(this.camera);
       const vis = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
       l.el.style.visibility = vis ? 'visible' : 'hidden';

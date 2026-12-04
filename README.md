@@ -33,9 +33,10 @@ pour l’ouvrir en plein écran comme une app.
   vent, accord des modèles) ; le lieu et le lien vers meteoblue.
   Retour par le bouton « Lieux » flottant en bas, ou en glissant depuis le bord gauche (app installée).
   Rien d’interactif dans le haut de l’écran : en mode application, iOS floute la zone sous la barre d’état.
-- **Aperçu 3D** (page d’un lieu) : le relief centré sur le sommet, avec la couche prévue au lever ou au coucher
-  (pilule comme pour la coupe). Glisser horizontalement fait tourner la caméra autour du sommet (à la souris, aussi
-  verticalement) ; le bouton du coin ouvre la vue complète.
+- **Aperçu 3D** (page d’un lieu) : disque de relief centré sur le sommet, assez grand pour contenir les villages de
+  sa vallée (`data/preview/<lieu>/`), avec les sommets annotés et la couche prévue au lever ou au coucher (pilule comme
+  pour la coupe). Glisser horizontalement fait tourner la caméra autour du sommet (à la souris, aussi verticalement) ;
+  le bouton du coin ouvre la vue complète.
 - **Vue 3D** : relief LiDAR HD IGN et orthophoto, à faire tourner
   (un doigt), zoomer et déplacer (deux doigts). La couche nuageuse est placée à la hauteur prévue au-dessus de
   plusieurs villages (calcul de l'indice), puis interpolée entre eux. Quatre zones (lieux ; villages) :
@@ -86,6 +87,8 @@ Les seuils et pondérations sont dans `js/forecast.js` (`scoreHour`). C’est un
 - `js/view3d.js` : vue 3D (Three.js chargé depuis jsDelivr, voir l'importmap de `index.html`) ; `js/l93.js` : projection Lambert 93
 - `tools/build-terrain.mjs` : prépare le relief d'une vallée dans `data/<zone>/` (`node tools/build-terrain.mjs bruche`,
   ImageMagick requis). Emprise, pas de grille et taille de l'image dans `AREAS` ; vallées 3D et villages dans `VIEWS3D` (`js/config.js`)
+  ; `node tools/build-terrain.mjs preview all` prépare les disques des aperçus (`data/preview/<lieu>/`, rayon : village le
+  plus éloigné de la vue + 2 km). Derrière un proxy : `NODE_USE_ENV_PROXY=1`
 - `js/scene.js` : illustration animée (montagne, mer de nuages, ciel)
 - `js/icons.js` : icônes SVG
 - `icon.svg` : source de l’icône ; `apple-touch-icon.png` (180 px, écran d’accueil iOS) et `icon-192.png` en sont rendus avec QuickLook (`qlmanage -t -s 1024 icon.svg`, puis `magick … -resize`). Pas de manifeste : iOS y choisissait une icône qu’il n’affichait pas.

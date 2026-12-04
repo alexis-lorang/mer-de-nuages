@@ -1,0 +1,29 @@
+{
+  "id": "preview-valsberg",
+  "name": "Col du Valsberg",
+  "crs": "EPSG:2154",
+  "bbox": {
+    "minX": 1009680,
+    "maxX": 1022680,
+    "minY": 6841100,
+    "maxY": 6854100
+  },
+  "nx": 651,
+  "ny": 651,
+  "res": 20,
+  "min": 205.7,
+  "max": 962.7,
+  "ortho": {
+    "width": 2560,
+    "height": 2560
+  },
+  "credits": "Relief et orthophotographie © IGN – LiDAR HD, BD ORTHO®",
+  "built": "2026-12-04",
+  "center": {
+    "lat": 48.6511,
+    "lon": 7.2943,
+    "x": 1016175.5492148245,
+    "y": 6847591.352248141
+  },
+  "radius": 6500
+}

@@ -3,6 +3,8 @@
 // Générateur Cartes (Livre GR20), mais interrogés en Lambert 93 (mètres réels, pas de déformation).
 //
 //   node tools/build-terrain.mjs bruche
+//   node tools/build-terrain.mjs preview donon   (aperçu de la page d'un lieu : carré centré sur le sommet,
+//   assez grand pour contenir les villages de sa vallée ; « preview all » pour tous les lieux)
 //
 // Sorties dans data/<zone>/ : terrain.bin (altitudes en décimètres, Uint16, ligne 0 = nord),
 // ortho.jpg et meta.json. Nécessite ImageMagick (`magick`) pour assembler l'orthophoto.
@@ -12,6 +14,10 @@ import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { toL93 } from '../js/l93.js';
+import { SITES, VALLEYS, VIEWS3D } from '../js/config.js';
+
+// ImageMagick 7 (`magick`) ou 6 (`convert`).
+const MAGICK = (() => { try { execFileSync('magick', ['-version']); return 'magick'; } catch { return 'convert'; } })();
 
 const AREAS = {
   bruche: {
@@ -113,6 +119,31 @@ async function build(id) {
     minY: Math.floor(Math.min(...corners.map((c) => c[1])) / r) * r,
     maxY: Math.ceil(Math.max(...corners.map((c) => c[1])) / r) * r,
   };
+  await buildBox(path.join(ROOT, 'data', id), { id, name: a.name, res: r, oversample: a.oversample, orthoWidth: a.orthoWidth }, b);
+}
+
+// Aperçu d'un lieu : carré centré sur le sommet (le cercle affiché y est inscrit). Rayon : village le plus
+// éloigné de sa vue 3D + 2 km (au moins 6 km). Environ 640 points de côté, quel que soit le rayon.
+async function buildPreview(siteId) {
+  const s = SITES.find((x) => x.id === siteId);
+  const v = s && VIEWS3D[s.view3d];
+  if (!v) throw new Error(`Lieu sans vue 3D : ${siteId}`);
+  const [X, Y] = toL93(s.lon, s.lat);
+  const far = Math.max(...v.points.map((k) => { const [x, y] = toL93(VALLEYS[k].lon, VALLEYS[k].lat); return Math.hypot(x - X, y - Y); }));
+  const R = Math.ceil(Math.max(6000, far + 2000) / 500) * 500;
+  const res = Math.max(15, Math.round((2 * R) / 640 / 5) * 5);
+  const half = Math.ceil(R / res) * res;
+  const cx = Math.round(X / res) * res, cy = Math.round(Y / res) * res;
+  const b = { minX: cx - half, maxX: cx + half, minY: cy - half, maxY: cy + half };
+  console.log(`Aperçu ${s.name} : rayon ${R / 1000} km, pas ${res} m`);
+  await buildBox(path.join(ROOT, 'data', 'preview', siteId), {
+    id: `preview-${siteId}`, name: s.name, res, oversample: 3, orthoWidth: 2560,
+    extra: { center: { lat: s.lat, lon: s.lon, x: X, y: Y }, radius: R },
+  }, b);
+}
+
+async function buildBox(out, a, b) {
+  const { id, res: r } = a;
   const nx = (b.maxX - b.minX) / r + 1;
   const ny = (b.maxY - b.minY) / r + 1;
   console.log(`${a.name} : ${((b.maxX - b.minX) / 1000).toFixed(1)} × ${((b.maxY - b.minY) / 1000).toFixed(1)} km, grille ${nx} × ${ny}`);
@@ -140,7 +171,6 @@ async function build(id) {
   const dm = new Uint16Array(nx * ny);
   elev.forEach((v, k) => { dm[k] = Number.isNaN(v) ? Math.round(min * 10) : Math.round(v * 10); });
 
-  const out = path.join(ROOT, 'data', id);
   await fs.mkdir(out, { recursive: true });
   await fs.writeFile(path.join(out, 'terrain.bin'), Buffer.from(dm.buffer));
 
@@ -165,8 +195,8 @@ async function build(id) {
   const oh = Math.round((a.orthoWidth * H) / W);
   const strips = [];
   for (let rr = 0; rr < rows; rr++) strips.push('(', ...files.slice(rr * cols, (rr + 1) * cols), '+append', ')');
-  execFileSync('magick', [...strips, '-append', path.join(tmp, 'all.png')]);
-  execFileSync('magick', [path.join(tmp, 'all.png'), '-resize', `${a.orthoWidth}x${oh}!`, '-strip', '-interlace', 'JPEG', '-quality', '82', path.join(out, 'ortho.jpg')]);
+  execFileSync(MAGICK, [...strips, '-append', path.join(tmp, 'all.png')]);
+  execFileSync(MAGICK, [path.join(tmp, 'all.png'), '-resize', `${a.orthoWidth}x${oh}!`, '-strip', '-interlace', 'JPEG', '-quality', '82', path.join(out, 'ortho.jpg')]);
   await fs.rm(tmp, { recursive: true, force: true });
 
   const meta = {
@@ -175,9 +205,13 @@ async function build(id) {
     ortho: { width: a.orthoWidth, height: oh },
     credits: 'Relief et orthophotographie © IGN – LiDAR HD, BD ORTHO®',
     built: new Date().toISOString().slice(0, 10),
+    ...a.extra,
   };
   await fs.writeFile(path.join(out, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`);
-  console.log(`Altitudes ${meta.min} → ${meta.max} m. Écrit dans data/${id}/`);
+  console.log(`Altitudes ${meta.min} → ${meta.max} m. Écrit dans ${path.relative(ROOT, out)}/`);
 }
 
-await build(process.argv[2] || 'bruche');
+if (process.argv[2] === 'preview') {
+  const ids = process.argv[3] === 'all' || !process.argv[3] ? SITES.filter((s) => VIEWS3D[s.view3d]).map((s) => s.id) : [process.argv[3]];
+  for (const id of ids) await buildPreview(id);
+} else await build(process.argv[2] || 'bruche');
