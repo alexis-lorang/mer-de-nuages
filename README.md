@@ -95,6 +95,14 @@ Les seuils et pondérations sont dans `js/forecast.js` (`scoreHour`). C’est un
   relief vu dans chaque case de 5 × 5 pixels du panorama) ; `python3 tools/webcam-calibration.py hohneck [--fit|--search]`
   (numpy, scipy, pillow). La ligne de crête de l'image est ajustée à celle du relief IGN (écart médian ~1 px), la position
   de la caméra est choisie pour que les crêtes proches tombent sur les contours de l'image
+- `tools/webcam-measure.py` : mesure automatique sur les archives de la webcam (chaque matin, une image par heure) :
+  blancheur du relief selon l'altitude qu'il montre, une mer de nuages donne une marche nette à son dessus.
+  Résultats dans `data/hohneck/webcam-measures.jsonl` (sommet dans le brouillard, dégagé, mer et son altitude).
+  La brume à contre-jour, un objectif mouillé ou givré et les jours où la caméra montre une autre vue trompent la mesure :
+  les jours candidats sont vérifiés à l'œil. `data/hohneck/webcam-seas.json` : les 14 jours confirmés d'octobre 2025
+  à décembre 2026, avec la prévision archivée (Open-Meteo) passée dans `forecast.js`. Bilan : le dessus prévu est trop
+  bas (médiane −190 m en consensus, −300 m ICON, −140 m AROME, écart moyen ~300 m) et une mer sur deux n'atteint pas
+  l'indice 40 ; l'indice reste faible les matins dégagés ou dans le brouillard (médianes 0 et 7)
 - `tools/build-terrain.mjs` : prépare le relief d'une vallée dans `data/<zone>/` (`node tools/build-terrain.mjs bruche`,
   ImageMagick requis). Emprise, pas de grille et taille de l'image dans `AREAS` ; vallées 3D et villages dans `VIEWS3D` (`js/config.js`)
 - `js/scene.js` : illustration animée (montagne, mer de nuages, ciel)
