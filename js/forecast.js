@@ -1,5 +1,5 @@
 // Récupération Open-Meteo + calcul de l'indice "mer de nuages".
-import { SITES, VALLEYS, MODELS, scoreValleys } from './config.js?v=61';
+import { SITES, VALLEYS, MODELS, scoreValleys } from './config.js?v=62';
 
 const LEVELS = [1000, 975, 950, 925, 900, 850, 800, 700];
 const WIND_LEVELS = [950, 925, 900, 850];
@@ -192,11 +192,12 @@ const NATIVE_LOW = 20, NATIVE_VIS = 5000, HUMID_CAP = 30;
 const noNativeLow = (low, vis) => (low ?? 0) < NATIVE_LOW && (vis == null || vis > NATIVE_VIS);
 
 // Calage sur les webcams (Hohneck, Champ du Feu, Grand Brézouard ; voir tools/webcam-perspective.py et le README) :
-// 128 images de mer de nuages dont le dessus a été mesuré, ~4 500 matins sans mer (dégagés ou sommet dans le brouillard).
+// 128 images de mer de nuages dont le dessus a été mesuré, ~4 500 images sans mer (dégagé ou sommet dans le brouillard)
+// sur ~790 matins.
 //
 // Dessus de la mer : les couvertures par niveau (925, 900, 850 hPa : 450 m d'écart) le plaçaient ~150 m trop bas.
 // La base de la couche stable (inversion ou air presque isotherme : moins de 2 °C/km de refroidissement jusqu'au niveau
-// suivant) plus 205 m le place sans biais aux trois endroits, à ~80 m près en médiane (contre ~150 m).
+// suivant) plus 205 m le place sans biais aux trois endroits, à 40–150 m près en médiane selon le lieu.
 const STABLE_LAPSE = 2;      // °C/km
 const TOP_ABOVE_BASE = 205;  // m
 
@@ -213,7 +214,8 @@ function stableBase(levels, ground) {
 // Probabilité de mer de nuages (régression logistique ajustée sur les webcams). Entrées normalisées :
 // écart température / point de rosée à 2 m en vallée (/10 °C), humidité maximale sous la couche stable (/100),
 // force de l'inversion (/10 °C) et, pour un sommet, nuage au sommet (/100), vent (/50 km/h), marge entre le dessus
-// prévu et le sommet (/300 m). Validée d'un massif à l'autre (Hohneck ↔ Champ du Feu).
+// prévu et le sommet (/300 m). Ajustée avec l'agrégation de computeAll (meilleure vallée par modèle, puis le meilleur
+// modèle compte double) et validée d'un massif à l'autre (Hohneck ↔ Champ du Feu).
 const SEA_VALLEY = { b0: -1.58, spread: -5.53, rh: 2.92, inv: 5.34 };
 const SEA_SITE = { b0: -2.24, spread: -3.28, rh: 3.11, summit: -1.58, inv: 2.07, wind: -0.51, gap: 1.57 };
 const sigmoid = (z) => 1 / (1 + Math.exp(-z));
@@ -240,7 +242,7 @@ function valleyLayer(vp) {
     if (up.length) inv = clamp(Math.max(...up) - v.tBase, -5, 10);
   }
   const p = sigmoid(SEA_VALLEY.b0 + SEA_VALLEY.spread * v.spread / 10 + SEA_VALLEY.rh * v.rh / 100 + SEA_VALLEY.inv * inv / 10);
-  return { seaCC: Math.round(100 * p), top: v.top, diag: false };
+  return { seaCC: Math.round(100 * p), top: v.top };
 }
 
 function scoreHour(sp, vp, alt) {
@@ -282,7 +284,7 @@ function scoreHour(sp, vp, alt) {
   return {
     met,
     score: Math.round(clamp(score, 0, 100)),
-    seaCC, top: v.top == null ? null : Math.round(v.top), diagFog: false,
+    seaCC, top: v.top == null ? null : Math.round(v.top),
     summitCC: Math.round(summitCC), aboveCC: Math.round(aboveCC), high: Math.round(high),
     dT: dT == null ? null : Math.round(dT * 10) / 10, wind: Math.round(wind),
   };
@@ -317,14 +319,10 @@ export function computeAll(data, modelKey) {
       }
       const vals = Object.values(perModel);
       if (!vals.length) return { time: t, score: null, perModel };
-      // Modèles en désaccord : celui qui voit la mer de nuages compte double, et triple quand il est
-      // le seul à voir une couche au sol (les couches de vallée minces échappent souvent à l'autre).
-      // Un brouillard seulement déduit de l'humidité ne suffit pas pour ce bonus.
+      // Modèles en désaccord : celui qui voit la mer de nuages compte double (pondération du calage).
       const ref = vals.reduce((a, r) => (r.score > a.score ? r : a));
       const others = vals.filter((r) => r !== ref);
-      const alone = ref.seaCC >= 50 && !ref.diagFog && others.length > 0 && others.every((r) => r.seaCC < 25);
-      const w = alone ? 3 : 2;
-      const avg = Math.round((w * ref.score + others.reduce((a, r) => a + r.score, 0)) / (w + others.length));
+      const avg = Math.round((2 * ref.score + others.reduce((a, r) => a + r.score, 0)) / (2 + others.length));
       // Conditions au sommet : moyenne des modèles ; vallée : celle du modèle de référence.
       const mean = (k) => {
         const xs = vals.map((v) => v.met.site[k]).filter((x) => x != null);

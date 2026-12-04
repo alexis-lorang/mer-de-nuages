@@ -873,6 +873,7 @@ body:not(.show-detail) #detail * { animation-play-state: paused; }
 }
 .v3d-mini { position: absolute; inset: 0; overflow: hidden; }
 .v3d-mini .v3d-canvas { cursor: grab; }
+.v3d-mini .v3d-label { font-size: 11px; margin-top: -36px; padding: 2px 7px 3px; }
 .v3d-mini .v3d-canvas:active { cursor: grabbing; }
 .v3d-spin { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, .3); border-top-color: #fff; animation: v3d-spin .9s linear infinite; }
 @keyframes v3d-spin { to { transform: rotate(360deg); } }

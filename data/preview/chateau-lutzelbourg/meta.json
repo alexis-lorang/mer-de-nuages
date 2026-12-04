@@ -1,0 +1,29 @@
+{
+  "id": "preview-chateau-lutzelbourg",
+  "name": "Château de Lutzelbourg",
+  "crs": "EPSG:2154",
+  "bbox": {
+    "minX": 1001700,
+    "maxX": 1023750,
+    "minY": 6845475,
+    "maxY": 6867525
+  },
+  "nx": 631,
+  "ny": 631,
+  "res": 35,
+  "min": 116.9,
+  "max": 763.5,
+  "ortho": {
+    "width": 2560,
+    "height": 2560
+  },
+  "credits": "Relief et orthophotographie © IGN – LiDAR HD, BD ORTHO®",
+  "built": "2026-12-04",
+  "center": {
+    "lat": 48.7327,
+    "lon": 7.2538,
+    "x": 1012708.0688734804,
+    "y": 6856488.995313554
+  },
+  "radius": 11000
+}

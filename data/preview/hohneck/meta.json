@@ -1,0 +1,29 @@
+{
+  "id": "preview-hohneck",
+  "name": "Hohneck",
+  "crs": "EPSG:2154",
+  "bbox": {
+    "minX": 986200,
+    "maxX": 1012200,
+    "minY": 6765400,
+    "maxY": 6791400
+  },
+  "nx": 651,
+  "ny": 651,
+  "res": 40,
+  "min": 322.2,
+  "max": 1361.5,
+  "ortho": {
+    "width": 2560,
+    "height": 2560
+  },
+  "credits": "Relief et orthophotographie © IGN – LiDAR HD, BD ORTHO®",
+  "built": "2026-12-04",
+  "center": {
+    "lat": 48.0376,
+    "lon": 7.0163,
+    "x": 999192.4382630456,
+    "y": 6778412.546124009
+  },
+  "radius": 13000
+}
