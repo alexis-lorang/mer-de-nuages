@@ -1,0 +1,27 @@
+{
+  "cam": "hotel-hohneck_hohneck",
+  "image": {
+    "width": 6966,
+    "height": 1670
+  },
+  "grid": {
+    "cols": 1394,
+    "rows": 334,
+    "step": 5
+  },
+  "camera": {
+    "x": 999112.4,
+    "y": 6778387.5,
+    "z": 1368.0,
+    "crs": "EPSG:2154"
+  },
+  "projection": {
+    "az0": 102.2922,
+    "fx": 47.6456,
+    "y0": 457.22,
+    "ta": 10.07,
+    "tb": -64.62
+  },
+  "reference": "hotel-hohneck_hohneck-20261204T103400Z.jpg",
+  "values": "Uint16, ligne 0 = haut : altitude (m) du relief vu dans la case ; 65535 = au-dessus de l’horizon"
+}

@@ -1,13 +1,16 @@
 import {
-  SITES, VALLEYS, WEBCAMS, MODELS, VIEWS3D,
+  SITES, VALLEYS, WEBCAMS, MODELS, VIEWS3D, SUMMIT_CAMS,
   webcamImage, webcamPlayer, meteobluePage, scoreValleys,
-} from './config.js?v=59';
+} from './config.js?v=60';
 import {
   fetchForecast, computeAll, morningWindow, eveningWindow, bestInWindow, scoreClass, nowIndex,
   siteWeather, cloudSection, layerSeries, staleCache, MORNING, EVENING,
-} from './forecast.js?v=59';
-import { icon } from './icons.js?v=59';
-import { scene } from './scene.js?v=59';
+} from './forecast.js?v=60';
+import { icon } from './icons.js?v=60';
+import { scene } from './scene.js?v=60';
+import {
+  archiveDates, dayImages, altitudeMap, drawMask, altitudeAt, observations, saveObservation, deleteObservation,
+} from './webcam.js?v=60';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -405,6 +408,7 @@ function renderDay(enter = false) {
     <div class="moments">${momentCard('rise', rise)}${momentCard('set', set)}</div>
     ${best ? sceneCard(s, d, state.sceneKind ?? bestKind) : ''}
     ${view3dCard(s, d, state.v3dKind ?? state.sceneKind ?? bestKind)}
+    ${summitCamCard(s)}
     ${cloudCard(s, d)}
     <section class="section">
       <div class="section-head"><h2>Webcams proches</h2></div>
@@ -475,7 +479,7 @@ async function mountPreview() {
   const p = { key, el, v3d: null };
   preview = p;
   try {
-    const { Valley3D } = await import('./view3d.js?v=59');
+    const { Valley3D } = await import('./view3d.js?v=60');
     if (preview !== p) return;
     p.v3d = new Valley3D(el, { ...view3dOptions(s), preview: true, pivot: s, day: state.day, hourIdx });
     p.v3d.setPaused(!!view3d);
@@ -544,7 +548,7 @@ async function open3d() {
   document.body.classList.add('show-3d');
   try {
     preview?.v3d?.setPaused(true);
-    const { Valley3D } = await import('./view3d.js?v=59');
+    const { Valley3D } = await import('./view3d.js?v=60');
     if (!document.body.classList.contains('show-3d')) return; // refermée pendant le chargement
     view3d = new Valley3D(host, {
       ...view3dOptions(s),
@@ -1170,6 +1174,7 @@ document.addEventListener('click', (e) => {
   switch (t.dataset.action) {
     case 'back': return goBack();
     case 'open-3d': return open3dNav();
+    case 'observe': return openObserver(siteById(state.site));
     case 'close-3d': return close3dNav();
     case 'settings': return openSettings();
     case 'help-days': return openSheet('Lire les cases', `<p class="help-body">${DAYS_NOTE}</p>`);
@@ -1405,6 +1410,185 @@ function openCam(c) {
   openSheet(c.name, `
     <div class="player"><iframe src="${webcamPlayer(c.id)}" title="Timelapse ${c.name}" allowfullscreen></iframe></div>
     <a class="pill-btn tap" href="https://www.windy.com/webcams/${c.id}" target="_blank" rel="noopener">Voir sur Windy ${icon('external')}</a>`, 'cam-sheet');
+}
+
+// ---------- Webcam du sommet : mesure de la mer de nuages ----------
+
+function summitCamCard(s) {
+  const cam = SUMMIT_CAMS[s.id];
+  if (!cam) return '';
+  return `<div class="card obs-card">
+    ${cardHead('camera', 'Mer de nuages sur la webcam')}
+    <button class="obs-thumb tap" data-action="observe" aria-label="Mesurer la mer de nuages sur la webcam">
+      <img loading="lazy" decoding="async" src="${cam.live}&t=${Math.floor(Date.now() / 600e3)}" alt="">
+    </button>
+    <p class="muted">Panorama de l’${cam.name}, calé sur le relief : on y lit l’altitude réelle du dessus des nuages,
+      à comparer avec la prévision.</p>
+    <button class="pill-btn tap" data-action="observe">Mesurer ${icon('chevron')}</button>
+  </div>`;
+}
+
+const isoDate = (t) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+// Prévision la plus proche (± 45 min) d'un instant : couche au-dessus du village de comparaison et indice du lieu.
+function forecastAt(s, cam, when) {
+  const r = state.result;
+  if (!r) return null;
+  const t = when.getTime();
+  let best = -1;
+  r.times.forEach((x, i) => { if (best < 0 || Math.abs(new Date(x) - t) < Math.abs(new Date(r.times[best]) - t)) best = i; });
+  if (best < 0 || Math.abs(new Date(r.times[best]) - t) > 45 * 60e3) return null;
+  const series = (state.sections[`3d:${cam.valley}`] ??= layerSeries(state.data, cam.valley, state.model));
+  const v = series?.[best];
+  const h = r.sites[s.id]?.[best];
+  return {
+    time: r.times[best], model: state.model,
+    top: v?.top ?? null, seaCC: v?.seaCC ?? null,
+    score: h?.score ?? null, siteTop: h?.ref?.top ?? null,
+  };
+}
+
+const fcText = (f) => (!f ? (state.result ? 'pas de prévision pour ce moment (seuls les jours en cours sont prévus)' : 'prévisions non chargées')
+  : f.top != null ? `couche prévue vers ${Math.round(f.top / 10) * 10} m (couverture ${f.seaCC} %), indice ${f.score ?? '–'}`
+    : `pas de couche prévue (couverture ${f.seaCC ?? '–'} %), indice ${f.score ?? '–'}`);
+
+async function openObserver(s) {
+  const cam = SUMMIT_CAMS[s.id];
+  if (!cam) return;
+  openSheet(`Webcam · ${s.name}`, `
+    <div class="obs">
+      <div class="obs-when">
+        <input type="date" class="obs-date" aria-label="Jour">
+        <div class="obs-times" role="tablist" aria-label="Heure de l’image"></div>
+      </div>
+      <div class="obs-pano"><div class="obs-inner">
+        <img class="obs-img" alt="Panorama de la webcam">
+        <canvas class="obs-mask" aria-hidden="true"></canvas>
+      </div><div class="obs-msg">${spinner()}</div></div>
+      <div class="obs-alt">
+        <input type="range" min="300" max="1400" step="10" value="1000" aria-label="Altitude du dessus des nuages">
+        <output>1000 m</output>
+      </div>
+      <label class="obs-veil"><input type="checkbox" class="switch" checked> Voile sur les reliefs cachés</label>
+      <p class="muted">Faire glisser l’altitude jusqu’à ce que le liseré jaune suive le bord des nuages ;
+        toucher l’image donne l’altitude du relief à cet endroit.</p>
+      <p class="obs-fc"></p>
+      <div class="obs-actions">
+        <button class="pill-btn tap" data-obs="save">Enregistrer</button>
+        <button class="pill-btn tap" data-obs="none">Pas de mer de nuages</button>
+      </div>
+      <div class="obs-list"></div>
+      <a class="pill-btn tap" href="${cam.page}" target="_blank" rel="noopener">Webcam en direct ${icon('external')}</a>
+    </div>`, 'obs-sheet');
+
+  const root = $('#sheet-body .obs');
+  const img = $('.obs-img', root), canvas = $('.obs-mask', root), pano = $('.obs-pano', root);
+  const range = $('.obs-alt input', root), out = $('.obs-alt output', root);
+  const msg = $('.obs-msg', root);
+  const st = { top: Number(range.value), images: [], cur: null, map: null, veil: true };
+
+  const redraw = () => { if (st.map) drawMask(canvas, st.map, st.top, { veil: st.veil }); };
+  const setTop = (v) => {
+    st.top = Math.round(v / 10) * 10;
+    range.value = String(st.top);
+    out.textContent = `${st.top} m`;
+    redraw();
+  };
+  const showFc = () => {
+    const f = st.cur ? forecastAt(s, cam, st.cur.stamp) : null;
+    $('.obs-fc', root).textContent = st.cur ? `Prévision (${MODELS[state.model]?.label ?? state.model}) : ${fcText(f)}.` : '';
+    return f;
+  };
+  const renderList = () => {
+    const list = observations().filter((o) => o.cam === cam.id);
+    $('.obs-list', root).innerHTML = list.length ? `<h3>Observations</h3>${list.map((o) => {
+      const t = new Date(o.stamp);
+      const fc = o.fc?.top != null ? `${Math.round(o.fc.top / 10) * 10} m` : o.fc ? 'aucune couche' : '–';
+      const diff = o.top != null && o.fc?.top != null ? o.top - Math.round(o.fc.top) : null;
+      return `<div class="obs-row">
+        <span>${cap(fmtWeekday.format(t))} ${t.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} ${hour(t)}</span>
+        <b>${o.top != null ? `${o.top} m` : 'pas de mer'}</b>
+        <span class="muted">prévu ${fc}${diff == null ? '' : ` (${diff > 0 ? '+' : ''}${diff} m)`}</span>
+        <button class="obs-del tap" data-del="${o.stamp}" aria-label="Supprimer">${icon('x')}</button>
+      </div>`;
+    }).join('')}` : '';
+  };
+
+  const showImage = (im) => {
+    if (!im) return;
+    st.cur = im;
+    for (const b of $$('.obs-times button', root)) b.setAttribute('aria-selected', String(b.dataset.stamp === im.stamp.toISOString()));
+    msg.hidden = false;
+    msg.innerHTML = spinner();
+    img.src = im.url;
+    const saved = observations().find((o) => o.cam === cam.id && o.stamp === im.stamp.toISOString());
+    if (saved?.top != null) setTop(saved.top);
+    showFc();
+  };
+  const loadDay = async (date) => {
+    msg.hidden = false;
+    msg.innerHTML = spinner();
+    try { st.images = await dayImages(cam, date); } catch { st.images = []; }
+    const times = $('.obs-times', root);
+    times.innerHTML = st.images.map((im) => `<button role="tab" class="tap" data-stamp="${im.stamp.toISOString()}">${im.hour}</button>`).join('');
+    if (!st.images.length) {
+      msg.textContent = 'Pas d’image ce jour-là.';
+      img.removeAttribute('src');
+      st.cur = null;
+      showFc();
+      return;
+    }
+    // Image de départ : la plus proche de 9 h (mer de nuages encore en place, soleil levé).
+    const target = new Date(`${date}T09:00`).getTime();
+    const im = st.images.reduce((a, b) => (Math.abs(b.stamp - target) < Math.abs(a.stamp - target) ? b : a));
+    showImage(im);
+    times.querySelector(`[data-stamp="${im.stamp.toISOString()}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  };
+
+  img.addEventListener('load', () => {
+    msg.hidden = true;
+    if (!pano.dataset.scrolled) {
+      pano.scrollLeft = Math.max(0, cam.start * img.clientWidth - pano.clientWidth / 2);
+      pano.dataset.scrolled = '1';
+    }
+  });
+  img.addEventListener('error', () => { msg.hidden = false; msg.textContent = 'Image indisponible.'; });
+  range.addEventListener('input', () => setTop(Number(range.value)));
+  $('.obs-veil input', root).addEventListener('change', (e) => { st.veil = e.target.checked; redraw(); });
+  $('.obs-inner', root).addEventListener('click', (e) => {
+    if (!st.map) return;
+    const b = e.currentTarget.getBoundingClientRect();
+    const a = altitudeAt(st.map, (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height);
+    if (a != null) setTop(a);
+  });
+  root.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-stamp], [data-obs], [data-del]');
+    if (!t) return;
+    if (t.dataset.stamp) return showImage(st.images.find((im) => im.stamp.toISOString() === t.dataset.stamp));
+    if (t.dataset.del) { deleteObservation(cam.id, t.dataset.del); return renderList(); }
+    if (!st.cur) return;
+    saveObservation({
+      cam: cam.id, site: s.id, stamp: st.cur.stamp.toISOString(),
+      top: t.dataset.obs === 'save' ? st.top : null, fc: showFc(), at: new Date().toISOString(),
+    });
+    renderList();
+  });
+  const dateInput = $('.obs-date', root);
+  dateInput.addEventListener('change', () => { if (dateInput.value) loadDay(dateInput.value); });
+
+  renderList();
+  setTop(st.top);
+  altitudeMap(cam).then((m) => { st.map = m; redraw(); }).catch(() => { $('.obs-veil', root).hidden = true; });
+  try {
+    const dates = await archiveDates(cam);
+    if (dates.length) { dateInput.min = dates[dates.length - 1]; dateInput.max = dates[0]; }
+    const want = isoDate(state.result?.sunrise?.[state.day ?? 0] ?? Date.now());
+    dateInput.value = dates.includes(want) ? want : dates[0] ?? want;
+  } catch { dateInput.value = isoDate(Date.now()); }
+  loadDay(dateInput.value);
 }
 
 // ---------- Chargement ----------

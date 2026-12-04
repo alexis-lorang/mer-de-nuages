@@ -44,6 +44,12 @@ pour l’ouvrir en plein écran comme une app.
   **Haut-Barr et Lutzelbourg** (Château du Haut-Barr, Château de Lutzelbourg ; Lutzelbourg, Saverne, Haegen, Otterswiller),
   **Hohneck** (Munster, Metzeral, Mittlach, Wildenstein, La Bresse, Gérardmer, Xonrupt-Longemer). Choix du jour et de l'heure (repères et boutons
   lever / coucher, éclairage selon la position du soleil) ; mode « Manuel » pour simuler une couche à une altitude donnée.
+- **Mer de nuages sur la webcam** (page du Hohneck) : le panorama de la webcam de l'hôtel du Hohneck
+  (webcam-hd.com, archives depuis octobre 2025, une image toutes les 30 min), calé sur le relief. On choisit le jour et
+  l'heure, puis on fait glisser l'altitude : les reliefs vus plus bas sont voilés et un liseré jaune marque leur bord.
+  Quand le liseré suit le bord des nuages, l'altitude affichée est celle du dessus de la mer de nuages (toucher l'image
+  donne l'altitude du relief à cet endroit). « Enregistrer » garde la mesure sur l'appareil avec la prévision du moment
+  (couche au-dessus de Munster, indice), pour comparer ; seuls les jours encore dans les prévisions ont une comparaison.
 - **Réglages** (bouton à droite du grand titre) : modèle météo, apparence (automatique, clair ou sombre, mémorisée),
   dernière image de jour pour les webcams, actualisation.
 - Chaque page a sa propre adresse (`#/lieu/donon/1` = Donon, demain), partageable.
@@ -84,6 +90,11 @@ Les seuils et pondérations sont dans `js/forecast.js` (`scoreHour`). C’est un
 - `js/forecast.js` : récupération Open-Meteo (cache 30 min) et calcul de l’indice
 - `js/app.js` : interface (accueil, page lieu, navigation, réglages)
 - `js/view3d.js` : vue 3D (Three.js chargé depuis jsDelivr, voir l'importmap de `index.html`) ; `js/l93.js` : projection Lambert 93
+- `js/webcam.js` : webcam du sommet (archives, carte des altitudes, voile, observations) ; `SUMMIT_CAMS` dans `js/config.js`
+- `tools/webcam-calibration.py` : calage de la webcam sur le relief et carte `data/hohneck/webcam-alt.bin` (altitude du
+  relief vu dans chaque case de 5 × 5 pixels du panorama) ; `python3 tools/webcam-calibration.py hohneck [--fit|--search]`
+  (numpy, scipy, pillow). La ligne de crête de l'image est ajustée à celle du relief IGN (écart médian ~1 px), la position
+  de la caméra est choisie pour que les crêtes proches tombent sur les contours de l'image
 - `tools/build-terrain.mjs` : prépare le relief d'une vallée dans `data/<zone>/` (`node tools/build-terrain.mjs bruche`,
   ImageMagick requis). Emprise, pas de grille et taille de l'image dans `AREAS` ; vallées 3D et villages dans `VIEWS3D` (`js/config.js`)
 - `js/scene.js` : illustration animée (montagne, mer de nuages, ciel)

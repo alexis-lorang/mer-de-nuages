@@ -132,6 +132,21 @@ export const VIEWS3D = {
   },
 };
 
+// Webcams panoramiques au sommet, calées sur le relief (tools/webcam-calibration.py) : on y mesure l'altitude
+// réelle du dessus de la mer de nuages. `valley` : village dont la couche prévue sert de comparaison.
+export const SUMMIT_CAMS = {
+  hohneck: {
+    id: 'hotel-hohneck_hohneck',
+    name: 'Hôtel du Hohneck',
+    page: 'https://app.webcam-hd.com/hotel-hohneck/hohneck',
+    live: 'https://app.webcam-hd.com/api/webcam-image/panorama/hotel-hohneck_hohneck/small_hotel-hohneck_hohneck.jpg?config=398',
+    data: 'data/hohneck/webcam',
+    valley: 'munster',
+    // Position de départ du panorama (0–1) : la vallée de Munster.
+    start: 0.18,
+  },
+};
+
 // Webcams Windy (images publiques, timelapse intégrable).
 export const WEBCAMS = [
   { id: 1516695655, name: 'Donon (depuis Grandfontaine)', lat: 48.5065, lon: 7.1476 },
