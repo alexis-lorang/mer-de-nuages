@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Webcam « classique » (objectif grand angle, pas un panorama) calée sur le relief : Champ du Feu, vue du chalet.
+"""Webcams « classiques » (pas des panoramas) calées sur le relief : Champ du Feu (chalet) et Grand Brézouard.
 
-    python3 tools/webcam-perspective.py champdufeu --map          # carte des altitudes vues (data/<zone>/webcam-cdf-*.npy)
+    python3 tools/webcam-perspective.py champdufeu --map          # carte des altitudes vues (data/<zone>/webcam-<cam>-*.npy)
     python3 tools/webcam-perspective.py champdufeu --fit          # recale l'orientation sur les points de crête de CAM['ridge']
     python3 tools/webcam-perspective.py champdufeu --measure      # mesure les archives (reprend là où elle s'était arrêtée)
+    python3 tools/webcam-perspective.py brezouard --measure       # mesure les images du jour (Holfuy ne garde que le jour)
 
-Caméra : https://www.skaping.com/le-champ-du-feu/chalet, images toutes les 30 min, archives depuis le 25/11/2025
+Champ du Feu : https://www.skaping.com/le-champ-du-feu/chalet, images toutes les 30 min, archives depuis le 25/11/2025
 (skaping.s3.gra.io.cloud.ovh.net/le-champ-du-feu/vue-chalet/AAAA/MM/JJ/hd/HH-MM.jpg, 1920 × 1080).
 Seule une trouée entre les arbres montre le lointain : Donon, Petit Donon et la crête du Rocher de Mutzig (14 à 18 km),
 avec la vallée de la Bruche à leurs pieds.
@@ -19,7 +20,15 @@ Les arbres proches (+20 à 30 m sur le relief) cachent le bas de la vallée : la
 2,5 km, et ne couvre que 500 à 960 m environ (au-dessus, les sommets sont noyés : « couvert »).
 
 Mesure : comme tools/webcam-measure.py, marche de « blancheur » médiane selon l'altitude du relief vu.
-Résultats : data/<zone>/webcam-cdf-measures.jsonl. Jours vérifiés à l'œil : data/<zone>/webcam-cdf-seas.json.
+Résultats : data/<zone>/webcam-<cam>-measures.jsonl. Jours vérifiés à l'œil : data/<zone>/webcam-<cam>-seas.json.
+
+Grand Brézouard (1228 m) : caméra Holfuy n° 898 « DCC Brezouard » (= Windy 1729928660 « Fréland - Sud Ouest »), 1024 × 768,
+vers le sud-ouest (haute vallée de la Weiss : Le Bonhomme, Lapoutroie). Holfuy ne garde que les images du jour (toutes les
+10 min, holfuy.com/dynamic/camsave/s898/AAAA-MM-JJ_HH:MM.jpg) ; Windy garde une image par jour (vers 10 h 30) sur 30 jours
+et une par semaine sur un an (imgproxy.windy.com/_/full/plain/{day|month|year}/1729928660/original/<horodatage>.jpg).
+Objectif étroit (focale ~1290 px, ~43° de champ), caméra au sommet, 8 m au-dessus du sol. Calage : alignement des crêtes
+calculées sur les contours de l'image claire du 2/12/2026 (horizon et crête de la colline herbeuse au premier plan,
+écart ~5 px). La mesure couvre ~650 à 1150 m ; au-delà de 600 m de distance, sous la forêt du premier plan.
 """
 import argparse, datetime as dt, io, json, math, os, sys, time, urllib.error, urllib.request
 import importlib.util
@@ -54,6 +63,17 @@ CAMS = {
         # Trouée : colonnes gardées et bord bas (arbres et forêt proches) en fonction de x.
         'gap_x': (1060, 1470),
         'gap_low': ([1060, 1150, 1200, 1250, 1290, 1300, 1420, 1421, 1470], [470, 479, 483, 487, 494, 488, 488, 466, 466]),
+        'dmin': 2500, 'bins': (500, 1020), 'sharp_y': (440, 470),
+    },
+    'brezouard': {
+        'zone': 'weiss',
+        'holfuy': 'https://holfuy.com/fr/camera/898', 'windy': 1729928660,
+        'size': (1024, 768),
+        'site': (7.150, 48.1895), 'height': 8.0,
+        'q': [238.941, 0.97, 0.005, 1292.637, -0.001],
+        'crop': (0, 0, 1024, 768), 'step': 2,
+        'gap_x': (0, 1024), 'gap_low': ([0, 1024], [680, 680]),
+        'dmin': 600, 'ymin': 415, 'bins': (600, 1220), 'sharp_y': (405, 440),
     },
 }
 
@@ -144,8 +164,6 @@ def altitude_map(cam, rel, pos):
     return A, D
 
 # ---------- Mesure ----------
-BINS = np.arange(500, 1020, 20)
-
 class Meter:
     def __init__(self, cam, A, D):
         x0, y0, x1, y1 = cam['crop']; S = cam['step']
@@ -153,21 +171,24 @@ class Meter:
         self.shape = A.shape
         self.A = A.astype(float)
         g0, g1 = cam['gap_x']
-        self.ground = (A < 65000) & (D > 2500) & (D < 25000) & (U >= g0) & (U <= g1) & (V < np.interp(U, *cam['gap_low']))
-        self.ridge = (U > g0) & (U < g1) & (V > 440) & (V < 470)
+        self.ground = ((A < 65000) & (D > cam['dmin']) & (D < 25000) & (U >= g0) & (U <= g1) & (V > cam.get('ymin', 0))
+                       & (V < np.interp(U, *cam['gap_low'])))
+        self.ridge = (U > g0) & (U < g1) & (V > cam['sharp_y'][0]) & (V < cam['sharp_y'][1])
+        self.bins = np.arange(*cam['bins'], 20)
 
     def measure(self, crop):
         a = np.asarray(crop.convert('RGB').resize(self.shape[::-1], Image.BILINEAR), float)
         W = a.mean(2) - 1.5 * (a.max(2) - a.min(2))
-        idx = np.digitize(self.A[self.ground], BINS) - 1
+        idx = np.digitize(self.A[self.ground], self.bins) - 1
         w = W[self.ground]
-        curve = np.array([np.median(w[idx == k]) if (idx == k).sum() > 15 else np.nan for k in range(len(BINS))])
-        ok = ~np.isnan(curve); b, v = BINS[ok], curve[ok]
+        curve = np.array([np.median(w[idx == k]) if (idx == k).sum() > 15 else np.nan for k in range(len(self.bins))])
+        ok = ~np.isnan(curve); b, v = self.bins[ok], curve[ok]
         best = None
         for i in range(2, len(b) - 1):
             hi, lo = np.median(v[:i]), np.median(v[i:])
             err = np.abs(v[:i] - hi).sum() + np.abs(v[i:] - lo).sum()
             if best is None or err < best[0]: best = (err, i, hi, lo)
+        if best is None: return None   # nuit, objectif couvert : trop peu d'altitudes lisibles
         _, i, hi, lo = best
         mid = (hi + lo) / 2
         L = gaussian_filter(a.mean(2), 0.8)
@@ -194,6 +215,19 @@ def fetch(cam, day, hm):
             time.sleep(3 * (a + 1))
     return None
 
+def holfuy_today(cam):
+    """Images du jour gardées par Holfuy : [(horodatage local, image)]."""
+    req = urllib.request.Request(cam['holfuy'], headers={'User-Agent': 'Mozilla/5.0 (Cloud-Chaser)'})
+    page = urllib.request.urlopen(req, timeout=60).read().decode('utf-8', 'ignore')
+    import re
+    for p in sorted(set(re.findall(r'/dynamic/camsave/s\d+/[0-9_:-]+\.jpg', page))):
+        stamp = p.rsplit('/', 1)[1][:-4].replace('_', 'T')
+        req = urllib.request.Request('https://holfuy.com' + p, headers={'User-Agent': 'Mozilla/5.0 (Cloud-Chaser)'})
+        try:
+            yield stamp, Image.open(io.BytesIO(urllib.request.urlopen(req, timeout=60).read())).convert('RGB')
+        except Exception:
+            continue
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('cam', choices=CAMS)
@@ -205,6 +239,7 @@ def main():
     cam = CAMS[a.cam]
     rel, pos = camera(cam, a.cam)
     base = os.path.join(ROOT, 'data', cam['zone'], f'webcam-{a.cam}')
+    os.makedirs(os.path.dirname(base), exist_ok=True)
     if a.fit:
         q, med = fit(cam, rel, pos)
         print('q =', [round(float(x), 5) for x in q], f'écart médian {med:.2f} px')
@@ -217,6 +252,15 @@ def main():
         meter = Meter(cam, np.load(base + '-alt.npy'), np.load(base + '-dist.npy'))
         out_path = base + '-measures.jsonl'
         done = {json.loads(l)['stamp'] for l in open(out_path)} if os.path.exists(out_path) else set()
+        if 'holfuy' in cam:
+            with open(out_path, 'a') as out:
+                for stamp, im in holfuy_today(cam):
+                    if stamp in done or not '07:00' <= stamp[11:] <= '15:00': continue
+                    r = meter.measure(im.resize(cam['size']))
+                    if r is None: continue
+                    r['stamp'] = stamp
+                    out.write(json.dumps({k: round(v, 2) if isinstance(v, float) else v for k, v in r.items()}) + '\n')
+            return
         day = dt.date.fromisoformat(max(a.start, cam['first']))
         with open(out_path, 'a') as out:
             while day <= dt.date.today():
@@ -226,6 +270,7 @@ def main():
                     im = fetch(cam, day, hm)
                     if im is None: continue
                     r = meter.measure(im.crop(cam['crop']))
+                    if r is None: continue
                     r['stamp'] = stamp
                     out.write(json.dumps({k: round(v, 2) if isinstance(v, float) else v for k, v in r.items()}) + '\n')
                     out.flush()

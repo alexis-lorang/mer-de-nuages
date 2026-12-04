@@ -103,6 +103,16 @@ Les seuils et pondérations sont dans `js/forecast.js` (`scoreHour`). C’est un
   à décembre 2026, avec la prévision archivée (Open-Meteo) passée dans `forecast.js`. Bilan : le dessus prévu est trop
   bas (médiane −190 m en consensus, −300 m ICON, −140 m AROME, écart moyen ~300 m) et une mer sur deux n'atteint pas
   l'indice 40 ; l'indice reste faible les matins dégagés ou dans le brouillard (médianes 0 et 7)
+- `tools/webcam-perspective.py` : même méthode pour des webcams classiques (sténopé + distorsion) :
+  - Champ du Feu (chalet, Skaping, archives depuis le 25/11/2025, toutes les 30 min) : calée sur le Donon, le Petit Donon
+    et la crête du Rocher de Mutzig, mesure dans la trouée vers la Bruche (500–960 m). `data/bruche/webcam-champdufeu-*` :
+    3283 images mesurées, 21 jours de mer confirmés à l'œil. Bilan sur 78 images : dessus prévu trop bas au-dessus de
+    Schirmeck, médiane +115 m observé − prévu en consensus (+90 m ICON, +175 m AROME, écart moyen ~170 m), même jour
+    à jour que le Hohneck (18/01 : 800–840 m vus, 710 m prévus) ; indice Donon ≥ 40 sur 43 % des images de mer seulement
+  - Grand Brézouard (Holfuy 898 = Windy « Fréland - Sud Ouest »), vers la haute vallée de la Weiss : pas d'archives
+    (Holfuy garde le jour, Windy une image par jour sur 30 jours). `data/weiss/webcam-brezouard-*` : 6 mers en
+    novembre–décembre 2026, dessus prévu trop bas de 100 à 250 m sur 4 d'entre elles, souvent avec une couverture prévue
+    faible
 - `tools/build-terrain.mjs` : prépare le relief d'une vallée dans `data/<zone>/` (`node tools/build-terrain.mjs bruche`,
   ImageMagick requis). Emprise, pas de grille et taille de l'image dans `AREAS` ; vallées 3D et villages dans `VIEWS3D` (`js/config.js`)
 - `js/scene.js` : illustration animée (montagne, mer de nuages, ciel)
